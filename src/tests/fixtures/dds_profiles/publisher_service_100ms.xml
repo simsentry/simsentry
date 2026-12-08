@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <profiles>
+    <!-- The site's discovery server. -->
+    <participant profile_name="site_participant" is_default_profile="true">
+      <rtps>
+        <builtin>
+          <discovery_config>
+            <discoveryProtocol>CLIENT</discoveryProtocol>
+          </discovery_config>
+        </builtin>
+        <allocation>
+          <send_buffers>
+            <preallocated_number>8</preallocated_number>
+            <dynamic>false</dynamic>
+          </send_buffers>
+        </allocation>
+      </rtps>
+    </participant>
+    <publisher profile_name="service">
+      <qos>
+        <reliability>
+          <kind>RELIABLE</kind>
+          <max_blocking_time>
+            <sec>0</sec>
+            <nanosec>100000000</nanosec>
+          </max_blocking_time>
+        </reliability>
+      </qos>
+    </publisher>
+  </profiles>
+</dds>

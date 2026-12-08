@@ -1,0 +1,31 @@
+{
+  "status": "error",
+  "error_message": "Drive preflight failed: a forward /cmd_vel command produced no odom motion (forward +0.0000 m, threshold 0.015 m) while the wheels turned at 1.00 rad/s: the robot is held in place, not unwired. Check that the wheels are not inside the floor or another collider (robot.spawn_z_offset lifts the spawn) and that they have friction against the floor",
+  "drive_probe": {
+    "baseline_window_s": [
+      4.259,
+      6.279
+    ],
+    "idle_drift_mps": 0.0,
+    "idle_yaw_drift_radps": 0.0,
+    "forward_command_mps": 0.1,
+    "forward_window_s": [
+      6.279,
+      12.639
+    ],
+    "forward_moved_m": 0.0,
+    "forward_response_mps": null,
+    "drive_state": {
+      "chassis_moved_m": 0.0,
+      "wheel_speed_radps": 1.0,
+      "drive_target_radps": null
+    },
+    "yaw_steps": [],
+    "yaw_floor_radps": null,
+    "yaw_probe_complete": false,
+    "heading_offset_rad": null,
+    "first_turn_steps": [],
+    "first_turn_step_notes": [],
+    "turn_step_conflict": null
+  }
+}

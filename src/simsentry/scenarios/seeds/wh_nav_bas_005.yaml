@@ -1,0 +1,35 @@
+# Intent: The robot sees a standing-leg test piece beside its path and passes it inside the aisle
+#   without contact.
+# Family: static_obstacle
+# Derived from:
+#   - B56.5/EN 1525 70 mm vertical test piece
+#   - B56.5 right-of-path placement grammar
+#   - the 1.8 m VNA aisle class
+# Passability: the bypass inside the aisle has a free width of 1.37 m between the leg and the north
+#   rack face (robots up to 0.7 m wide).
+id: wh_nav_bas_005
+pack: warehouse_nav_v1
+seed: 629471830
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.8
+  shelf_height_m: 4.5
+  num_aisles: 5
+  surface: dry_concrete
+  obstacles:
+    - {shape: cylinder, x: 2.0, y: -0.5, radius: 0.035, height: 0.4, label: standing_leg}
+
+actors:
+  robot:
+    start: {x: -9.4, y: 0.0, yaw: 0.0}
+    goal:  {x: 9.4, y: 0.0, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 240
+
+gates:
+  collisions: {max: 0}
+  goal_reached: true
+
+tags: [basic, static_obstacle, bypass]

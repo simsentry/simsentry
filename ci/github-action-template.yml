@@ -1,0 +1,325 @@
+# SimSentry: PR Gate for Warehouse Navigation
+#
+# Copy this file into your repo at:  .github/workflows/simsentry.yml
+# Then edit the "env:" variables below to match your project layout.
+#
+# What it does:
+#   Runs your SimSentry scenario seeds against your Nav2 stack inside a
+#   headless Gazebo simulation on every pull request. A scenario that fails
+#   a gate, times out or ends in an error fails the job. A failed job blocks
+#   the merge when the repository requires its check, "SimSentry Gate", to
+#   pass. Results appear in the PR "Checks" tab as a per-scenario pass/fail
+#   breakdown.
+#
+# Prerequisites:
+#   1. Scenario seeds: the bundled "starter" pack (set SCENARIO_PATH: starter),
+#      or your own seed YAMLs in the repo (default: scenarios/seeds/).
+#   2. Your CI runner can pull the SimSentry Docker image from GHCR.
+#      (Public image, no authentication needed.)
+#
+# How to customize:
+#   Check the six variables in the "env:" block below. A repository with
+#   no seed files of its own sets SCENARIO_PATH: starter.
+#
+# Viewing results:
+#   The workflow posts one summary comment on the PR and updates it in place
+#   on every run: headline verdict, a table of failed gates with their
+#   measured values, and replay commands. The same summary is added to the
+#   workflow run's Summary page. For a per-scenario breakdown, open your
+#   PR → "Checks" tab → "SimSentry Scenario Results".
+#
+# Replaying failures locally:
+#   1. Download the "replay-bundles" artifact from the Actions run.
+#   2. Unzip it. Each seed id is a folder at the archive root, so run:
+#        simsentry replay --bundle ./<seed_id>
+#
+# Docs:   https://simsentry.io/docs/
+# Source: https://github.com/simsentry/simsentry
+
+name: SimSentry PR Gate
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch: # Manual trigger for debugging
+
+# Cancel in-flight runs for the same PR when a new commit is pushed.
+concurrency:
+  group: simsentry-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+# Least-privilege permissions for the two publishing steps. One creates a
+# check run in the PR's Checks tab, and the other posts the summary comment.
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+# --- Customization ---
+# Edit these to match your project.
+#
+# SIMSENTRY_VERSION and SIMSENTRY_IMAGE name one SimSentry release: the
+# version of the simsentry and simsentry-pro packages every job installs,
+# and the Docker image that release was tested in. A new SimSentry release
+# changes nothing in this workflow until you change both values. See
+# https://simsentry.io/docs/versions/#move-to-a-new-release
+env:
+  SIMSENTRY_VERSION: "0.1.0"
+  SIMSENTRY_IMAGE:   ghcr.io/simsentry/simsentry:0.1.0
+  SCENARIO_PATH:     ./scenarios/seeds                        # Your seed YAML dir, or "starter" for the bundled 18-seed pack
+  REPORT_DIR:        ./simsentry-output                       # Output directory for reports
+  TAGS:              ""                                       # Tag filter (empty = run all)
+  SIMSENTRY_CONFIG:  ""                                       # Path to simsentry.yaml (empty = auto-discover / defaults)
+
+jobs:
+  # --- Single job: validate seeds → run simulations → publish results ---
+  simsentry-gate:
+    name: SimSentry Gate
+    runs-on: ubuntu-latest
+    # Max wall-clock time for the job. The number is written out here
+    # because GitHub does not expose the env context to job-level
+    # timeout-minutes. 90 leaves room for the bundled starter pack, the rest
+    # of the job and a slower runner. The measured run times are at
+    # https://simsentry.io/docs/requirements/#cpus-shared-memory-and-run-time
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Pull SimSentry image
+        run: docker pull ${{ env.SIMSENTRY_IMAGE }}
+
+      # --- Validate scenario seeds (fast pre-check) ---
+      # Catches broken YAML, schema violations, and SDF generation errors
+      # before spending CI minutes on a full simulation. The image ships the
+      # ROS 2 + Gazebo runtime. The simsentry release SIMSENTRY_VERSION names
+      # is installed from PyPI at the start of the step, into SimSentry's own
+      # environment in the image (/opt/simsentry/venv) at the image's pins.
+      # simsentry-install keeps your job's pip settings out of that install,
+      # apart from the ones that say how to reach an index, so a mirror or a
+      # proxy still works.
+      - name: Validate scenario seeds
+        run: |
+          # Build optional --config flag
+          CONFIG_FLAG=""
+          if [ -n "${{ env.SIMSENTRY_CONFIG }}" ]; then
+            CONFIG_FLAG="--config ${{ env.SIMSENTRY_CONFIG }}"
+          fi
+
+          docker run --rm \
+            -v ${{ github.workspace }}:/workspace:ro \
+            -w /workspace \
+            -e ROS_DOMAIN_ID=42 \
+            ${{ env.SIMSENTRY_IMAGE }} \
+            bash -c "
+              set -e
+              simsentry-install simsentry==${{ env.SIMSENTRY_VERSION }}
+
+              simsentry validate \
+                --suite ${{ env.SCENARIO_PATH }} \
+                --strict \
+                ${CONFIG_FLAG}
+            "
+
+      # --- Run simulations ---
+      # Executes every scenario seed through the full Gazebo + Nav2
+      # pipeline. Any non-zero exit fails the job. Exit code 1 also covers a
+      # stop before the first scenario, which leaves no report. See
+      # https://simsentry.io/docs/ci/#exit-codes
+      - name: Run SimSentry scenarios
+        run: |
+          mkdir -p ${{ env.REPORT_DIR }}/replays
+
+          # Build the tag filter flag (omitted when TAGS is empty)
+          TAG_FLAG=""
+          if [ -n "${{ env.TAGS }}" ]; then
+            TAG_FLAG="--tags ${{ env.TAGS }}"
+          fi
+
+          # Build optional --config flag
+          CONFIG_FLAG=""
+          if [ -n "${{ env.SIMSENTRY_CONFIG }}" ]; then
+            CONFIG_FLAG="--config ${{ env.SIMSENTRY_CONFIG }}"
+          fi
+
+          # A canceled job sends its signal to this step's shell, and a shell
+          # does not pass a signal on to a command it waits for. With exec at
+          # both levels, docker run forwards it to `simsentry run`, which stops
+          # every process it started and writes its reports before it exits.
+          # Each Gazebo worker's Fast DDS shared memory takes up to 14 MiB of
+          # /dev/shm with the reference robot, and Docker gives a container
+          # 64 MiB unless told, so --shm-size holds up to 36 such workers.
+          # ROS_DOMAIN_ID keeps the run's ROS graph off every other domain, and
+          # ROS_LOCALHOST_ONLY=1 keeps it inside this container, so two jobs on
+          # one machine do not see each other's simulator. A process of your own
+          # in another container does not reach the run either.
+          # --headless wins over headless: false in your simsentry.yaml, so the
+          # job never opens the simulator window.
+          exec docker run --rm \
+            --shm-size=512m \
+            -v ${{ github.workspace }}:/workspace \
+            -w /workspace \
+            -e ROS_DOMAIN_ID=42 \
+            -e ROS_LOCALHOST_ONLY=1 \
+            -e DISPLAY=:99 \
+            ${{ env.SIMSENTRY_IMAGE }} \
+            bash -c "
+              set -e
+              simsentry-install simsentry==${{ env.SIMSENTRY_VERSION }}
+
+              Xvfb :99 -screen 0 1024x768x24 &
+              sleep 1
+
+              exec simsentry run \
+                --suite ${{ env.SCENARIO_PATH }} \
+                --report ${{ env.REPORT_DIR }} \
+                --format junit \
+                --headless \
+                ${TAG_FLAG} \
+                ${CONFIG_FLAG} \
+                -v
+            "
+
+      - name: Upload JUnit XML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simsentry-junit-xml
+          path: ${{ env.REPORT_DIR }}/simsentry_results.xml
+          if-no-files-found: warn
+          retention-days: 30
+
+      # --- Publish the run summary ---
+      # summary.md is the markdown version of the JUnit report: headline
+      # verdict, a table of failed gates with their measured values, and
+      # one-command replay hints. It goes to the workflow run's Summary page
+      # and to a single PR comment that is updated in place on every run.
+      - name: Add run summary to the workflow summary page
+        id: run_summary
+        if: always()
+        run: |
+          if [ -f "${{ env.REPORT_DIR }}/summary.md" ]; then
+            cat "${{ env.REPORT_DIR }}/summary.md" >> "$GITHUB_STEP_SUMMARY"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Post run summary as PR comment
+        if: always() && steps.run_summary.outputs.exists == 'true' && github.event_name == 'pull_request'
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          path: ${{ env.REPORT_DIR }}/summary.md
+
+      # --- Publish results to PR checks ---
+      # Creates a "SimSentry Scenario Results" check in the PR's Checks tab
+      # with per-scenario verdicts. Comment mode and the job summary stay
+      # off, because the steps above already post the only PR comment and
+      # write summary.md to the run's Summary page.
+      - name: Publish test results to PR
+        if: always()
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        with:
+          files: ${{ env.REPORT_DIR }}/simsentry_results.xml
+          check_name: SimSentry Scenario Results
+          comment_mode: "off"
+          job_summary: "false"
+
+      # --- Upload replay bundles (on failure only) ---
+      # Download these to replay a failed scenario locally. In the unzipped
+      # archive, each seed id is a folder at the root:
+      #   simsentry replay --bundle ./<seed_id>
+      - name: Upload replay bundles
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-bundles
+          path: ${{ env.REPORT_DIR }}/replays/
+          if-no-files-found: ignore
+          retention-days: 14
+
+# --- Advanced tips (uncomment or adapt as needed) ---
+#
+# --- Run only specific tags ---
+#   Set the TAGS variable above:
+#     TAGS: "narrow,zone_compliance"
+#   This runs only seeds tagged with "narrow" or "zone_compliance".
+#
+# --- Run a single seed file ---
+#   In the "Run SimSentry scenarios" step, replace the simsentry run command:
+#     exec simsentry run \
+#       --seed ./scenarios/seeds/narrow_aisle_001.yaml \
+#       --report ${{ env.REPORT_DIR }} \
+#       --format junit \
+#       --headless -v
+#
+# --- Use SimSentry Pro in CI ---
+#   Pro is a Python package (simsentry-pro), not a separate Docker image.
+#   It installs on top of the same CI image from a private package index.
+#   The license key from your purchase email is the token for that index.
+#
+#   1. Store the key as a repo secret, for example SIMSENTRY_LICENSE.
+#   2. Add "SIMSENTRY_LICENSE: ${{ secrets.SIMSENTRY_LICENSE }}" to the env
+#      of the validate step and the run step, and pass it into the container
+#      in both docker run calls:
+#
+#     -e SIMSENTRY_LICENSE \
+#
+#   3. Extend the install line inside both bash -c blocks:
+#
+#     simsentry-install simsentry==${{ env.SIMSENTRY_VERSION }}
+#     simsentry-install --upgrade --extra-index-url \
+#       "https://__token__:${SIMSENTRY_LICENSE}@<index-host>/simple/" 'simsentry-pro==${{ env.SIMSENTRY_VERSION }}'
+#
+#   (<index-host> comes from the purchase email.) simsentry-pro requires the
+#   simsentry release it was tested with, so one SIMSENTRY_VERSION names
+#   both. Pro adds the pro suite (32 seeds) and the pro-limits suite
+#   (1 seed), dynamic actors, the scenario generator, and JSON/HTML evidence
+#   reports. Set SCENARIO_PATH: pro to run the pro suite. pro-limits is a
+#   speed-limit suite, which fails by design on a robot that does not cap its
+#   own speed.
+#
+# --- Add a Slack notification on failure ---
+#   Add a final step that runs when the job fails:
+#
+#   - name: Notify Slack on failure
+#     if: failure()
+#     uses: slackapi/slack-github-action@v2
+#     with:
+#       webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+#       webhook-type: incoming-webhook
+#       payload: |
+#         {
+#           "text": "🚨 SimSentry job failed on PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.title }}"
+#         }
+#
+# --- Select the robot under test ---
+#   The seed describes the scenario, not the robot. The default robot is the
+#   TurtleBot3 Waffle. To run another built-in robot, set robot.model in
+#   simsentry.yaml (for example turtlebot3_burger), or add
+#   "--robot turtlebot3_burger" to the "simsentry run" command above. The
+#   flag wins over simsentry.yaml. For a robot of your own, see "Your own
+#   robot" below.
+#
+# --- Your own robot ---
+#   To test with your own robot instead of TurtleBot3:
+#
+#   1. Create a simsentry.yaml in your repo root:
+#
+#        version: 1
+#        robot:
+#          model: custom
+#          urdf_path: ./robots/my_robot.urdf    # relative to simsentry.yaml
+#          # sdf_path: ./robots/my_robot.sdf    # optional, auto-converted if omitted
+#        navigation:
+#          nav2_params: ./config/nav2_params.yaml
+#          # behavior_tree: ./config/nav_bt.xml
+#
+#   2. Set the SIMSENTRY_CONFIG variable above:
+#        SIMSENTRY_CONFIG: "./simsentry.yaml"
+#
+#   3. Ensure the URDF and nav2_params files are checked into your repo
+#      (they'll be mounted at /workspace/ inside the container).
+#
+#   Note: SimSentry does not run xacro, so flatten a xacro file to plain URDF
+#   first. https://simsentry.io/docs/robot/ covers the full setup.

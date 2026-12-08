@@ -1,0 +1,81 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "simsentry"
+version = "0.1.0"
+description = "Simulation-based verification for autonomous warehouse navigation"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+authors = [
+    {name = "SimSentry", email = "support@simsentry.io"}
+]
+keywords = ["robotics", "simulation", "testing", "ROS2", "navigation", "warehouse"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+]
+
+dependencies = [
+    "click>=8.0",
+    "pyyaml>=6.0",
+    "jsonschema>=4.0",
+    "jinja2>=3.0",
+    "defusedxml>=0.7",
+    "rich>=13.0",
+    "pydantic>=2.0,<3",
+    "numpy>=1.21,<3",
+]
+
+[project.urls]
+Homepage = "https://simsentry.io"
+Repository = "https://github.com/simsentry/simsentry"
+Documentation = "https://simsentry.io/docs/"
+Changelog = "https://github.com/simsentry/simsentry/blob/main/CHANGELOG.md"
+Issues = "https://github.com/simsentry/simsentry/issues"
+
+[project.optional-dependencies]
+viz = [
+    "matplotlib>=3.5",
+]
+dev = [
+    "simsentry[viz]",
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+    "ruff>=0.15",
+    "mypy>=1.0",
+    "packaging>=24.2",
+    "tomli>=2.0; python_version < '3.11'",
+]
+
+[project.scripts]
+simsentry = "simsentry.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["simsentry*"]
+
+[tool.setuptools.package-data]
+"simsentry" = ["scenarios/schema/*.json", "scenarios/seeds/*.yaml", "scenarios/seeds_limits/*.yaml", "nav2_params/*.yaml", "dds_profiles/*.xml", "nav2_launch/*.py"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+# These test files mutate sys.path before importing the module under test.
+[tool.ruff.lint.per-file-ignores]
+"tests/test_gates.py" = ["E402"]
+"tests/test_metrics.py" = ["E402"]
+"tests/test_replay.py" = ["E402"]

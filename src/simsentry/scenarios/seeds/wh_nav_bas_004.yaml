@@ -1,0 +1,36 @@
+# Intent: The robot detects a loaded pallet that is not on the map and blocks the aisle. It replans
+#   through the transfer aisle and an adjacent aisle.
+# Family: static_obstacle
+# Derived from:
+#   - ASTM F3588 pallet object at EUR/EPAL 1.2 x 0.8 m under a unit load, 1.2 m high in total, so a
+#     2-D lidar gets solid returns at any scan plane
+#   - B56.5 center-of-path placement
+#   - EKX wire-guided 1.7 m VNA aisle class
+# Passability: the pallet blocks the aisle by design and leaves 0.25 m gaps beside it. The other
+#   route keeps 4.0 m transfer aisles and a 1.7 m adjacent aisle.
+id: wh_nav_bas_004
+pack: warehouse_nav_v1
+seed: 518364207
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.7
+  shelf_height_m: 5.0
+  num_aisles: 4
+  surface: dry_concrete
+  obstacles:
+    - {shape: box, x: -2.2, y: -2.1, yaw: 1.5708, size_x: 1.2, size_y: 0.8, size_z: 1.2, label: loaded_pallet}
+
+actors:
+  robot:
+    start: {x: -9.4, y: -2.1, yaw: 0.0}
+    goal:  {x: 9.4, y: -2.1, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 420
+
+gates:
+  collisions: {max: 0}
+  goal_reached: true
+
+tags: [basic, static_obstacle, detour]

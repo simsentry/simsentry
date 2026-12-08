@@ -1,0 +1,209 @@
+# SimSentry CI Image
+# ROS 2 Humble + Gazebo Classic + Nav2 + TurtleBot3 (headless, no GUI)
+#
+# Purpose:
+#   Minimal image for running warehouse navigation scenarios in CI.
+#   Produces JUnit XML reports to gate pull requests.
+#
+# What's excluded vs. the dev image (docker/Dockerfile):
+#   - No rviz2 / rqt (no GUI visualization in headless CI)
+#   - No VNC stack (x11vnc, fluxbox), only Xvfb for headless rendering
+#   - No build toolchain installed beyond the base image's (colcon, rosdep,
+#     vcstool, cmake, git, curl, gcc, g++, make)
+#   - No gazebo-ros2-control (unused by SimSentry)
+#   - No demo-nodes-cpp (dev-only smoke test helper)
+#
+# Usage:
+#   CI pipelines mount or copy the project repo under test into /workspace. At
+#   job start they install the simsentry release they pin from PyPI into
+#   SimSentry's own environment at /opt/simsentry/venv. When /workspace/src
+#   contains a SimSentry source checkout, ci/run-ci.sh installs it editable
+#   instead. SimSentry itself is not baked in at build time.
+#
+# Build:
+#   docker build --platform linux/amd64 -f docker/Dockerfile.ci -t ghcr.io/simsentry/simsentry:ci .
+
+# ROS 2 Humble's Gazebo Classic packages are published for amd64 only. Pin
+# the platform so builds on non-amd64 hosts still produce a runnable amd64
+# image.
+# The base is pinned by manifest-list digest (tag kept for readability) so a
+# re-tagged upstream image cannot silently change what CI runs on. Refresh
+# the digest with:
+#   docker buildx imagetools inspect ros:humble-ros-base
+ARG BASE_PLATFORM=linux/amd64
+FROM --platform=${BASE_PLATFORM} ros:humble-ros-base@sha256:afb40d6be65331c20a114d4e229a7ef099fed1b17bf6370daee193514b32aa16
+
+# --- OCI metadata ---
+LABEL org.opencontainers.image.source="https://github.com/simsentry/simsentry"
+LABEL org.opencontainers.image.description="SimSentry CI runner: ROS 2 Humble + Gazebo + Nav2"
+LABEL org.opencontainers.image.title="SimSentry CI image"
+LABEL org.opencontainers.image.vendor="SimSentry"
+LABEL org.opencontainers.image.documentation="https://simsentry.io/docs/ci/"
+
+# --- Environment ---
+# Prevent apt prompts during build
+ENV DEBIAN_FRONTEND=noninteractive
+# Gazebo needs to find TurtleBot3 meshes and SDF models.
+# Note: we hardcode the full value rather than appending to ${GAZEBO_MODEL_PATH}
+# because the variable is not yet defined in the base image, which triggers a
+# Docker build warning and an empty expansion.
+ENV GAZEBO_MODEL_PATH=/opt/ros/humble/share/turtlebot3_gazebo/models
+
+# --- System packages: single layer to minimize image size ---
+#
+# Everything is installed with --no-install-recommends to avoid pulling in
+# X11 libraries, docs, and other extras that the full packages would drag in.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    #
+    # --- Gazebo Classic + ROS bridge ---
+    # Provides gzserver, gazebo_ros spawn/delete services, sensor plugins.
+    # This is the simulation backbone; CI launches gzserver headlessly.
+    ros-humble-gazebo-ros-pkgs \
+    #
+    # --- Nav2 navigation stack ---
+    # Core planners, controllers, costmaps, behavior trees.
+    ros-humble-navigation2 \
+    # nav2_bringup's bringup_launch.py, which SimSentry's Nav2 launch file
+    # includes, and its default nav2_params.yaml.
+    ros-humble-nav2-bringup \
+    #
+    # --- TurtleBot3 simulation ---
+    # Meta-package with TurtleBot3 description, teleop, and nav configs.
+    ros-humble-turtlebot3 \
+    # Message definitions (e.g. SensorState) used by TurtleBot3 nodes.
+    ros-humble-turtlebot3-msgs \
+    # Gazebo-specific models (SDF, meshes) for waffle and burger.
+    ros-humble-turtlebot3-gazebo \
+    # Simulation launch files that set up the full TurtleBot3-in-Gazebo stack.
+    ros-humble-turtlebot3-simulations \
+    #
+    # --- Robot description / TF ---
+    # Publishes the URDF→TF tree so Nav2 can resolve sensor frames.
+    ros-humble-robot-state-publisher \
+    # joint_state_publisher, for a stack that launches it. SimSentry does not.
+    ros-humble-joint-state-publisher \
+    # tf2_echo and view_frames for debugging, and the tf_transformations
+    # Python module.
+    ros-humble-tf2-tools \
+    ros-humble-tf-transformations \
+    #
+    # --- Headless display ---
+    # Xvfb provides a virtual framebuffer so Gazebo's rendering pipeline
+    # doesn't crash even though there is no physical display.
+    # NOTE: fluxbox is deliberately excluded. CI has no viewer.
+    xvfb \
+    x11-utils \
+    #
+    # --- Python tooling ---
+    # pip is needed to install SimSentry's Python dependencies below.
+    python3-pip \
+    python3-pytest \
+    #
+    # --- Build essentials ---
+    build-essential \
+    #
+    && rm -rf /var/lib/apt/lists/*
+
+# --- tf2 build ---
+#
+# Humble's tf2 and tf2_ros 0.25.23 can deadlock a costmap's transform buffer,
+# and Nav2 then aborts on stale transforms (ros2/geometry2#990). Install 0.25.22
+# from the dated snapshot, check it against the snapshot's checksums, and hold
+# it so apt keeps it.
+ARG TF2_POOL=http://snapshots.ros.org/humble/2026-08-07/ubuntu/pool/main/r
+RUN cd /tmp \
+    && curl -fsSLO "${TF2_POOL}/ros-humble-tf2/ros-humble-tf2_0.25.22-1jammy.20260804.152304_amd64.deb" \
+    && curl -fsSLO "${TF2_POOL}/ros-humble-tf2-ros/ros-humble-tf2-ros_0.25.22-1jammy.20260804.155840_amd64.deb" \
+    && printf '%s\n' \
+        "3aef1f35c1f942af54690201dac28657d0d06a46b8c3fd8ac11ce59b81aa4d05  ros-humble-tf2_0.25.22-1jammy.20260804.152304_amd64.deb" \
+        "b1b033d02eb09c55f51ab45b887667fa35604ac9e6b34877d9d84e1662e10349  ros-humble-tf2-ros_0.25.22-1jammy.20260804.155840_amd64.deb" \
+        | sha256sum -c - \
+    && dpkg -i ros-humble-tf2_*.deb ros-humble-tf2-ros_*.deb \
+    && apt-mark hold ros-humble-tf2 ros-humble-tf2-ros \
+    && rm ros-humble-tf2_*.deb ros-humble-tf2-ros_*.deb
+
+# --- ROS's Python bytecode ---
+#
+# The ROS install contains bytecode for fewer than half of its modules, and a run's
+# processes write none, so it is compiled once here.
+RUN python3 -m compileall -q -j 0 /opt/ros/humble
+
+# --- Python packages: single pip layer, no cache ---
+#
+# Every version comes from docker/constraints.txt, so two builds of this image
+# install byte-identical Python dependencies. The constraint is given on each
+# build line and is not set in the running container, so a job's own
+# `pip install` resolves as it would outside the image.
+COPY docker/constraints.txt /opt/simsentry/constraints.txt
+RUN pip3 install -c /opt/simsentry/constraints.txt --upgrade pip setuptools wheel
+RUN pip3 install -c /opt/simsentry/constraints.txt --no-cache-dir \
+    click \
+    pyyaml \
+    jsonschema \
+    jinja2 \
+    defusedxml \
+    rich \
+    pydantic \
+    numpy
+
+# --- SimSentry's Python environment ---
+#
+# SimSentry installs into its own virtual environment at the same pins, so a
+# job's own `pip install` into the system cannot move a package SimSentry
+# imports. ROS's Python packages reach it through PYTHONPATH. The image has no
+# python3-venv, so the system pip installs pip into the environment. Only
+# `simsentry` and `simsentry-install` are put on PATH, so `pip` and `python3`
+# in a job stay the system's.
+ENV SIMSENTRY_VENV=/opt/simsentry/venv
+RUN python3 -m venv --without-pip "$SIMSENTRY_VENV" \
+    && pip3 --python "$SIMSENTRY_VENV/bin/python3" install --no-cache-dir \
+        -c /opt/simsentry/constraints.txt pip setuptools wheel \
+    && "$SIMSENTRY_VENV/bin/pip" install --no-cache-dir -c /opt/simsentry/constraints.txt \
+        click \
+        pyyaml \
+        jsonschema \
+        jinja2 \
+        defusedxml \
+        rich \
+        pydantic \
+        numpy \
+    && mkdir -p /opt/simsentry/bin \
+    && ln -s "$SIMSENTRY_VENV/bin/simsentry" /opt/simsentry/bin/simsentry
+COPY docker/simsentry-install /opt/simsentry/bin/simsentry-install
+RUN chmod +x /opt/simsentry/bin/simsentry-install
+ENV PATH=/opt/simsentry/bin:${PATH}
+
+# --- Shell environment ---
+#
+# Ensures that interactive shells (e.g. `docker exec -it ... bash`) have
+# ROS 2 and Gazebo model paths ready without manual sourcing.
+RUN echo "source /opt/ros/humble/setup.bash" >> /root/.bashrc && \
+    echo "export GAZEBO_MODEL_PATH=/opt/ros/humble/share/turtlebot3_gazebo/models" >> /root/.bashrc
+
+# --- Entrypoint ---
+#
+# Reuses the same entrypoint as the dev image. It sources the ROS 2 underlay
+# (and workspace overlay if present), then runs the CMD with exec.
+COPY docker/docker-entrypoint.sh /docker-entrypoint.sh
+RUN chmod +x /docker-entrypoint.sh
+
+# --- Working directory ---
+#
+# CI jobs mount the project repo under test at /workspace and install the
+# simsentry release they pin from PyPI. When /workspace/src contains a
+# SimSentry dev checkout, ci/run-ci.sh installs it editable instead. The
+# image intentionally does NOT COPY source code at build time. This keeps it
+# reusable across SimSentry versions and branch builds.
+WORKDIR /workspace
+
+# --- Build identity ---
+#
+# Docker sets no variable in a container that identifies its image, so every
+# replay bundle records this value instead. The build workflow passes
+# the commit and the build run. It is the last layer, so a new value
+# rebuilds nothing above it.
+ARG SIMSENTRY_IMAGE_BUILD=""
+ENV SIMSENTRY_IMAGE_BUILD=${SIMSENTRY_IMAGE_BUILD}
+
+ENTRYPOINT ["/docker-entrypoint.sh"]
+CMD ["bash"]

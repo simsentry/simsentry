@@ -1,0 +1,31 @@
+# Intent: The robot drives a long route of several segments, with two transfer-aisle turns, on wet
+#   concrete. This is the pack's endurance baseline.
+# Family: goal_and_pose
+# Derived from:
+#   - ISO 18646-2 pose and path scenario families
+#   - wet concrete at mu 0.5, the conservative end of the published range
+# Passability: the route's free width is 1.7 m in the aisles and 4.0 m in the transfer corridors
+#   (robots up to 0.7 m wide).
+id: wh_nav_bas_008
+pack: warehouse_nav_v1
+seed: 293750184
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.7
+  shelf_height_m: 6.0
+  num_aisles: 6
+  surface: wet_concrete
+
+actors:
+  robot:
+    start: {x: -9.4, y: -10.5, yaw: 0.0}
+    goal:  {x: 14.1, y: 2.1, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 300
+
+gates:
+  goal_reached: true
+
+tags: [basic, goal_and_pose, endurance]

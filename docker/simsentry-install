@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Installs a package into SimSentry's own Python environment at the image's pins.
+#
+# Usage: simsentry-install [pip install options] <requirement>...
+#
+# A job's PIP_* variables are for its own installs, so only those that say how to reach an index get through.
+set -euo pipefail
+
+venv="${SIMSENTRY_VENV:-/opt/simsentry/venv}"
+connection='^PIP_(INDEX_URL|EXTRA_INDEX_URL|NO_INDEX|FIND_LINKS|TRUSTED_HOST|CERT|CLIENT_CERT|PROXY|TIMEOUT|RETRIES|RESUME_RETRIES|KEYRING_PROVIDER|NO_INPUT|CACHE_DIR|NO_CACHE_DIR|CONFIG_FILE)$'
+
+ignored=()
+while IFS= read -r name; do
+    if [[ ! "$name" =~ $connection ]]; then
+        unset "$name"
+        ignored+=("$name")
+    fi
+done < <(compgen -e PIP_)
+
+# Names only: a value can hold an index token.
+if [[ ${#ignored[@]} -gt 0 ]]; then
+    echo "simsentry-install: SimSentry's install ignores these job settings: ${ignored[*]}. The job's own pip commands still read them." >&2
+fi
+
+# --python wins over a pip config file's python setting, which would install into another interpreter.
+exec "$venv/bin/pip" --python "$venv/bin/python3" install --no-user --quiet -c "${venv%/*}/constraints.txt" "$@"

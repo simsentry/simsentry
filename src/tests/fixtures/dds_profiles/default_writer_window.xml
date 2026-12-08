@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <participant profile_name="site_participant" is_default_profile="true">
+    <rtps>
+      <allocation>
+        <send_buffers>
+          <dynamic>true</dynamic>
+        </send_buffers>
+      </allocation>
+    </rtps>
+  </participant>
+  <data_writer profile_name="site_writer" is_default_profile="true">
+    <historyMemoryPolicy>PREALLOCATED_WITH_REALLOC</historyMemoryPolicy>
+    <qos>
+      <reliability>
+        <max_blocking_time>
+          <sec>5</sec>
+        </max_blocking_time>
+      </reliability>
+    </qos>
+  </data_writer>
+</profiles>

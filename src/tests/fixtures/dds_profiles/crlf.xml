@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<profiles>
+  <participant profile_name="site_participant" is_default_profile="true">
+    <rtps>
+      <name>site_participant</name>
+    </rtps>
+  </participant>
+</profiles>

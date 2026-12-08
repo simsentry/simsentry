@@ -1,0 +1,248 @@
+# simsentry.yaml: SimSentry project configuration
+# Copy this file to your project root as simsentry.yaml and edit.
+# SimSentry also discovers simsentry.yml (no 'a') in the working directory.
+#
+# Priority order: CLI flags > this config file > built-in defaults.
+#
+# Docs: https://simsentry.io/docs/
+
+version: 1
+
+# --- Robot ---
+robot:
+  # Built-in models: "turtlebot3_waffle", "turtlebot3_burger", and "carter"
+  # (NVIDIA's Carter, a Pro feature that runs on Isaac Sim only).
+  # For your own robot: set to "custom" and provide urdf_path below. On
+  # Isaac Sim (a Pro feature), isaac_usd_path alone is enough.
+  model: turtlebot3_waffle
+
+  # Optional on any model: the top speed your Nav2 tune commands (m/s).
+  # SimSentry compares it with each seed's speed gates and
+  # zone limits and reports which of them the robot is not expected to trip.
+  # It never changes a gate's limit. When omitted, SimSentry
+  # reads the top speed from the effective Nav2 params (DWB max_vel_x,
+  # MPPI vx_max, RPP desired_linear_vel), or from the built-in robot
+  # profile. On engine: isaac, a urdf_path robot is baked with this value
+  # as its speed cap. Without it the bake caps the robot at 0.5 m/s, which
+  # then counts as the top speed when it is lower.
+  # top_speed_mps: 1.5
+
+  # Optional on any model: the robot's plan-view outline. SimSentry derives
+  # it from the robot description: the URDF's box, cylinder, sphere and STL
+  # or OBJ mesh collision shapes, or the convex hull of the USD's collision
+  # shapes. The built-in models ship theirs. Set either field to replace the
+  # derived value, for example when a collision mesh is in a format
+  # SimSentry cannot read (a run refuses such a robot while footprint is unset).
+  # footprint: the body polygon in base_link (x forward, y left, meters).
+  # scan_offset: the lidar origin in base_link; yaw is the heading of the
+  # lidar's zero ray in radians.
+  # footprint: [[0.25, 0.20], [0.25, -0.20], [-0.25, -0.20], [-0.25, 0.20]]
+  # scan_offset: {x: 0.15, y: 0.0, yaw: 0.0}
+
+  # Path to your robot's plain URDF. Required when model is "custom" on
+  # engine: gazebo. On engine: isaac, isaac_usd_path alone is enough.
+  # Relative paths resolve from this config file's directory.
+  # Convert a xacro file to a plain URDF first.
+  # On engine: gazebo, urdf_path is required even when sdf_path is set,
+  # because robot_state_publisher needs the URDF to publish the TF tree
+  # that Nav2's costmaps read. SimSentry converts the URDF to SDF for the
+  # spawn unless sdf_path is set.
+  # On engine: isaac, SimSentry bakes the URDF into a USD as `simsentry
+  # isaac-usd build` does. It uses the values the URDF sets, the speed cap
+  # from top_speed_mps and the build's defaults for the rest, and caches the
+  # USD in ~/.cache/simsentry/urdf_cache/. isaac_usd_path wins if set.
+  # urdf_path: ./robots/my_robot.urdf
+
+  # Optional SDF for the Gazebo spawn geometry, an addition to urdf_path,
+  # not a replacement. If omitted, SimSentry converts the URDF to SDF
+  # automatically via `gz sdf -p`.
+  # sdf_path: ./robots/my_robot.sdf
+
+  # Links whose contacts never count toward the `collisions` gate, whatever
+  # they touch. On engine: gazebo, a listed link gets no bumper sensor. A
+  # contact with the floor never counts on either engine, so list a link
+  # only when it touches another body in normal operation, such as a skid
+  # that runs along a guide rail. On engine: gazebo, each name must match a
+  # `<link name="...">` in the robot's SDF exactly, and the run logs a
+  # warning for a name that matches no link. On engine: isaac, the names
+  # are those of your USD's rigid bodies.
+  # contact_exclude_links:
+  #   - front_skid
+  #   - rear_caster_link
+
+  # Extra meters added to the Gazebo spawn height. Normally unnecessary:
+  # SimSentry derives the spawn height from your robot SDF's lowest
+  # collision shape, STL and OBJ meshes included, so a URDF rooted at axle
+  # height is lifted automatically. Set this when a collision mesh is in a
+  # format SimSentry cannot read: a run refuses such a robot without it,
+  # and with it the spawn height leaves that mesh out. Not read on Isaac,
+  # where the robot is placed at the height it comes to rest at.
+  # spawn_z_offset: 0.15
+
+  # --- Fields for model: custom ---
+  # SimSentry rejects the fields below on a built-in model, so set them
+  # only with model: custom.
+
+  # Your robot's USD for Isaac Sim (a Pro feature). Accepted forms:
+  #   - Absolute URL: omniverse://, omni://, http://, https://, file://
+  #     (used verbatim).
+  #   - Absolute filesystem path that exists on disk (e.g.
+  #     "/workspace/robots/my_robot.usda"), used verbatim.
+  #   - Relative path (e.g. "./robots/my_robot.usda"), resolved against
+  #     this config file's parent directory.
+  #   - Asset-root suffix beginning with "/" that does not exist
+  #     locally (e.g. "/Isaac/Samples/ROS2/Robots/MyRobot.usd"),
+  #     joined at run time to the Isaac Sim assets root set in
+  #     /persistent/isaac/asset_root/default.
+  # See https://simsentry.io/docs/robot-isaac/#what-the-usd-needs for the full USD contract.
+  # isaac_usd_path: ./robots/my_robot.usda
+
+  # The robot's base frame on engine: isaac (default: base_link). It is the
+  # leaf name of the articulation's chassis prim, which must also be the
+  # child frame of the /odom your USD's graph publishes. SimSentry reads ground
+  # truth from that prim and localizes AMCL against that frame. A robot
+  # whose chassis prim and odom child frame are base_footprint sets this
+  # and renames nothing. Not read on engine: gazebo, where the URDF and
+  # your Nav2 params name the frame.
+  # base_frame: base_footprint
+
+  # The drive probe on engine: gazebo (default: true). After the robot
+  # spawns and before Nav2 starts, the run measures how fast the robot
+  # moves with nothing commanded. It then sends a forward /cmd_vel until
+  # /odom has advanced about 1.5 cm along the robot's heading, and turns
+  # the robot in place at rising rates to find the slowest turn it makes.
+  # The readings are in the replay bundle's result.json under drive_probe.
+  # When the probe finds a defect such as these, the run ends with an error
+  # that reports it, in place of a navigation timeout:
+  #   - drive-wheel <axis> signs flipped against the diff-drive plugin's
+  #     forward convention, so the robot drives away from every goal
+  #   - a /cmd_vel that never reaches the plugin
+  #   - a robot held in place by its own collision geometry
+  #   - odometry published under a namespace instead of /odom
+  # Set false only if the probe misjudges an unusual robot. On engine:
+  # isaac, the probe runs on every robot and this key is not read.
+  # drive_preflight: true
+
+# --- Navigation ---
+# nav2_params: path to a custom nav2_params.yaml. The file replaces all
+#   Nav2 node parameters and is not merged with any other file. It must
+#   include every parameter of every Nav2 node you want configured.
+#   When omitted, the run uses Nav2's stock parameters. A built-in robot
+#   model gets SimSentry's overlay for that robot on top, and your own
+#   robot (model: custom) gets the stock parameters alone.
+#   The run writes some keys of its own into the copy it launches and
+#   never edits your file. The keys are listed at
+#   https://simsentry.io/docs/robot/#what-the-run-does-with-the-file
+#
+# behavior_tree: path to a custom behavior tree XML for navigate_to_pose.
+#   When omitted, Nav2 uses its default behavior tree.
+#
+# keepout_filter: whether the run passes a seed's forbidden zones to Nav2
+#   as a keepout costmap-filter mask (default: true). The planner then
+#   treats each zone as lethal. Set false to keep the zones out of the
+#   navigation stack and test whether your tuning avoids them on its own.
+#   The forbidden_zone_entry gate measures entries either way, and the run
+#   summary notes that the navigation stack was never told about the zones.
+#   The mask marks each zone, and each costmap inflates it with its own
+#   inflation settings like a wall. Nav2 then keeps the robot's believed
+#   center off the zone, and the robot's body can still reach into it.
+#
+# speed_filter: whether the run passes a seed's speed zones to Nav2 as a
+#   speed costmap-filter mask (default: true). Nav2 then limits the
+#   robot's speed inside each zone's core and its approach. Set false when
+#   your own stack already enforces speed zones and you want to verify
+#   that enforcement instead. The speed_zone_violation gate measures
+#   either way, and the run summary notes that the navigation stack was
+#   never told about the zones.
+#
+# When a filters list in your Nav2 file already loads a keepout or a speed
+# filter, the run adds no filter of that kind and leaves yours as it is.
+navigation:
+# Omitting or leaving navigation empty uses Nav2 defaults.
+# To customize, add fields below:
+#   navigation:
+#     nav2_params: ./config/nav2_params.yaml
+#     behavior_tree: ./config/nav_bt.xml
+#     keepout_filter: true
+#     speed_filter: true
+
+# --- Site policy ---
+# Optional. Your facility's speed limits (m/s) and clearance floor (m), as
+# absolute values. Each value replaces the pack's shipped number for every
+# seed in the run. SimSentry never takes the lower or the higher of the
+# two. So one config checks the whole suite against your site's policy.
+#
+# speed_limit_mps: run-wide ceiling; replaces every seed's max_speed_mps
+#   gate value. Range (0, 2.0].
+# speed_zone_limits_mps: limit per zone class; replaces the shipped limit
+#   of every zone of that class. Classes: pedestrian_crossing,
+#   blind_corner, ramp, dock, operating_hazard. Range (0, 2.0]. A class
+#   left out keeps each seed's value.
+# min_clearance_m: run-wide clearance floor between the robot's body
+#   outline and any body in the world; replaces every seed's
+#   min_clearance_m gate value. Must be above 0.
+# site:
+#   speed_limit_mps: 1.5
+#   speed_zone_limits_mps:
+#     pedestrian_crossing: 0.5
+#     blind_corner: 0.5
+#     ramp: 0.8
+#   min_clearance_m: 0.5
+
+# --- Simulation ---
+engine: gazebo        # "gazebo" (Gazebo Classic / gazebo11, free) or "isaac" (requires simsentry-pro).
+
+# Run simulations without a GUI (default). Set false to watch the run: it
+# opens the simulator window (gzclient on Gazebo, the Isaac Sim window on
+# Isaac). Needs a local X display and a sequential run; a parallel run
+# rejects the GUI.
+headless: true
+
+# Global timeout override in seconds. Applies to every scenario.
+# When null (the default), each seed's own max_runtime_s is used.
+# timeout: 300
+
+# Number of distinct seeds to run concurrently (default 1). Gazebo runs
+# them in isolated worker processes; Isaac runs them as separate
+# environments inside one simulator.
+# parallel: 4
+
+# Worst-of-N repetitions (default 1). The run executes each seed this many
+# times and reports the worst result. The seed fails if any repetition fails
+# a gate. Use it to measure how much your own stack varies, for example a
+# controller that samples trajectories without a fixed random seed.
+# reps: 3
+
+# --- Output ---
+report_dir: ./output  # Directory for JUnit XML reports and replay bundles.
+report_format: junit  # "junit" (free); "json" or "all" require simsentry-pro.
+
+
+# --- Your own robot: full example ---
+# Uncomment the block below to test with your own robot. This replaces the
+# default TurtleBot3 with your URDF and Nav2 parameters.
+#
+# Steps:
+#   1. Uncomment the block below and delete the defaults above.
+#   2. Place your URDF and nav2_params.yaml in your repo.
+#   3. Keep this file at the repository root, where CI finds it by
+#      itself. Anywhere else, set SIMSENTRY_CONFIG in your CI template to
+#      its path.
+#   4. Check the URDF and the config files into your repo. The GitHub
+#      template mounts the repo into the container at /workspace/.
+#
+# version: 1
+#
+# robot:
+#   model: custom
+#   urdf_path: ./robots/my_robot.urdf       # plain URDF, not xacro
+#   # sdf_path: ./robots/my_robot.sdf       # optional, auto-converted if omitted
+#
+# navigation:
+#   nav2_params: ./config/nav2_params.yaml   # tuned for your robot's footprint
+#   # behavior_tree: ./config/nav_bt.xml     # custom BT if needed
+#
+# engine: gazebo
+# headless: true
+# report_dir: ./output
+# report_format: junit

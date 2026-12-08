@@ -1,0 +1,72 @@
+# SimSentry CI: Local Pipeline Runner
+#
+# Builds the CI image from docker/Dockerfile.ci. Its container installs
+# SimSentry from ./src, then validates and runs the starter suite.
+#
+# Usage:
+#   docker compose -f docker-compose.ci.yml up --build --abort-on-container-exit
+#
+# View results:
+#   cat output/simsentry_results.xml
+#
+# List the replay bundles with the dev image. Open a shell in it:
+#   docker compose run --rm simsentry-dev bash
+# The dev container has no simsentry until you install it there:
+#   cd /workspace/src && pip install -e .
+#   simsentry replay --list --report /workspace/output
+
+services:
+  simsentry-ci:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ci
+    image: simsentry:ci
+    container_name: simsentry-ci
+    volumes:
+      - ./src:/workspace/src
+      - ./output:/workspace/output
+    environment:
+      - ROS_DOMAIN_ID=42
+      - DISPLAY=:99
+    command:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+
+        echo "========================================"
+        echo " SimSentry CI: Local Pipeline"
+        echo "========================================"
+
+        echo "[1/4] Starting Xvfb on :99 ..."
+        Xvfb :99 -screen 0 1280x720x24 &
+        XVFB_PID=$$!
+        sleep 2
+
+        echo "[2/4] Installing SimSentry ..."
+        simsentry-install --build-constraint /opt/simsentry/constraints.txt -e /workspace/src
+
+        echo "[3/4] Validating scenarios ..."
+        simsentry validate --suite starter --strict
+
+        echo "[4/4] Running scenarios ..."
+        RUN_EXIT=0
+        simsentry run \
+          --suite starter \
+          --report /workspace/output \
+          --format junit \
+          -v || RUN_EXIT=$$?
+
+        echo ""
+        echo "========================================"
+        if [ "$$RUN_EXIT" -eq 0 ]; then
+          echo " ✓ CI passed: exit code 0"
+        else
+          echo " ✗ CI failed: exit code $$RUN_EXIT"
+        fi
+        echo " Results: output/simsentry_results.xml"
+        echo "========================================"
+
+        kill "$$XVFB_PID" 2>/dev/null || true
+        exit "$$RUN_EXIT"

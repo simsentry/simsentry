@@ -1,0 +1,118 @@
+# SimSentry: Build & Push CI Docker Image
+#
+# Builds the headless CI image (ROS 2 Humble + Gazebo + Nav2 + TurtleBot3)
+# and pushes it to the GitHub Container Registry (GHCR). The main PR-gate
+# workflow (simsentry-ci.yml) pulls this pre-built image so that every PR
+# run starts from a cached, ready-to-go container instead of rebuilding
+# from scratch.
+#
+# Triggers:
+#   - Push to main when Dockerfile.ci, the entrypoint script, the pinned
+#     Python package versions or the simsentry-install script change.
+#   - Manual dispatch (workflow_dispatch) for on-demand rebuilds.
+#
+# Prerequisites:
+#   - When the package ghcr.io/<owner>/<repo> already exists, only a
+#     repository with write permission on it can push to it. The
+#     package's "Manage Actions access" setting grants that permission.
+#   - The job pushes with the default GITHUB_TOKEN and requests
+#     packages: write for it under permissions below.
+#
+# Tags pushed:
+#   - ghcr.io/<owner>/<repo>:ci          (rolling latest CI image)
+#   - ghcr.io/<owner>/<repo>:ci-<sha7>   (per-commit tag, pushed again by a
+#     manual rebuild of the same commit)
+#
+# The run's summary page shows the pushed digest. A release refers to its
+# image by that digest, because a tag can be pushed again.
+
+name: Build CI Image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docker/Dockerfile.ci"
+      - "docker/docker-entrypoint.sh"
+      - "docker/constraints.txt"
+      - "docker/simsentry-install"
+  workflow_dispatch:  # Manual rebuild button in the Actions tab
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_BUILD: ${{ github.sha }}-${{ github.run_id }}.${{ github.run_attempt }}
+  IMAGE_TITLE: SimSentry CI image
+  IMAGE_DESCRIPTION: "SimSentry CI runner: ROS 2 Humble + Gazebo + Nav2"
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write          # Required to push to GHCR
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            # Rolling "ci" tag: always points to the latest build
+            type=raw,value=ci
+            # Per-commit tag
+            type=sha,prefix=ci-,format=short
+          labels: |
+            org.opencontainers.image.title=${{ env.IMAGE_TITLE }}
+            org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
+            org.opencontainers.image.version=${{ env.IMAGE_BUILD }}
+          annotations: |
+            org.opencontainers.image.title=${{ env.IMAGE_TITLE }}
+            org.opencontainers.image.description=${{ env.IMAGE_DESCRIPTION }}
+            org.opencontainers.image.version=${{ env.IMAGE_BUILD }}
+
+      # Required for the GHA cache below.
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # --- Build and push the image ---
+      #
+      # Layer caching uses GitHub Actions cache (type=gha) so subsequent
+      # builds only rebuild changed layers. The image is linux/amd64 only,
+      # because ROS 2 Humble's Gazebo Classic packages are published for
+      # amd64 only. Docker sets no variable in a container that identifies
+      # its image, so the image records which build it is, and every replay
+      # bundle copies that value.
+      - name: Build and push CI image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.ci
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          platforms: linux/amd64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            SIMSENTRY_IMAGE_BUILD=${{ env.IMAGE_BUILD }}
+
+      - name: Name the pushed digest on the summary page
+        run: |
+          echo "Pushed ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Image build: ${{ env.IMAGE_BUILD }}" >> "$GITHUB_STEP_SUMMARY"

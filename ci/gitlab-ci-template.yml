@@ -1,0 +1,243 @@
+# SimSentry: Merge Request Gate for Warehouse Navigation (GitLab CI)
+#
+# Copy this file into your repo at:  .gitlab-ci.yml
+# (or include it from ci/gitlab-ci-template.yml via `include:`)
+#
+# Usage with include:
+#   # .gitlab-ci.yml
+#   include:
+#     - local: ci/gitlab-ci-template.yml
+#
+# What it does:
+#   Runs your SimSentry scenario seeds against your Nav2 stack inside a
+#   headless Gazebo simulation on every merge request and on every push to
+#   the default branch. A scenario that fails a gate, times out or ends in an
+#   error fails the job. A failed pipeline blocks the merge when "Pipelines
+#   must succeed" is on in the project's merge request settings. GitLab reads
+#   the JUnit report, and the merge request shows the test count and links to
+#   the full report.
+#
+# Prerequisites:
+#   1. Scenario seeds: the bundled "starter" pack (set SCENARIO_PATH: starter),
+#      or your own seed YAMLs in the repo (default: scenarios/seeds/).
+#   2. Your GitLab Runner can pull the SimSentry Docker image from GHCR.
+#      (Public image, no authentication needed.)
+#   3. The runner runs each job inside the image the job names, as the Docker
+#      executor does. No job here runs docker itself, so Docker-in-Docker is
+#      not needed.
+#   4. Copy ci/run-ci.sh from the SimSentry repo into your repo at the same
+#      path. The simulate-scenarios job calls it.
+#
+# How to customize:
+#   Check the variables in the "variables:" block below. A repository with
+#   no seed files of its own sets SCENARIO_PATH: starter.
+#
+# Viewing results:
+#   The merge request shows the test count and links to the full report.
+#   There, "View details" on a failed scenario shows its failed gates and the
+#   replay command. The job also saves summary.md as a browsable artifact.
+#   That file is the markdown run summary: headline verdict, a table of
+#   failed gates with their measured values, and replay commands. To post it
+#   as an MR note, see the advanced tips below.
+#
+# Replaying failures locally:
+#   1. Download the job's artifacts from the pipeline.
+#   2. Unzip it. The archive keeps the full REPORT_DIR path, so run:
+#        simsentry replay --bundle ./simsentry-output/replays/<seed_id>
+#
+# Docs:   https://simsentry.io/docs/
+# Source: https://github.com/simsentry/simsentry
+
+# --- Customization ---
+# Edit these to match your project.
+#
+# SIMSENTRY_VERSION and SIMSENTRY_IMAGE name one SimSentry release: the
+# version of the simsentry and simsentry-pro packages every job installs,
+# and the Docker image that release was tested in. ci/run-ci.sh reads the
+# same SIMSENTRY_VERSION. A new SimSentry release changes nothing in this
+# pipeline until you change both values. See
+# https://simsentry.io/docs/versions/#move-to-a-new-release
+variables:
+  SIMSENTRY_VERSION: "0.1.0"
+  SIMSENTRY_IMAGE:   "ghcr.io/simsentry/simsentry:0.1.0"
+  SCENARIO_PATH:     "./scenarios/seeds"                          # Seed YAML dir, or "starter" for the bundled 18-seed pack
+  REPORT_DIR:        "./simsentry-output"                         # Output directory for reports
+  TAGS:              ""                                           # Tag filter (empty = run all)
+  TIMEOUT_S:         ""                                           # Per-scenario timeout (empty = seed-defined)
+  STRICT_VALIDATE:   "true"                                       # SDF + map generation checks
+  VERBOSE:           "1"                                          # 0 = warnings, 1 = info, 2 = debug
+  # ci/run-ci.sh also sets ROS_LOCALHOST_ONLY=1, so the job's ROS traffic stays inside its container.
+  ROS_DOMAIN_ID:     "42"                                         # The run's ROS domain
+  SIMSENTRY_CONFIG:  ""                                           # Path to simsentry.yaml (empty = auto-discover / defaults)
+
+stages:
+  - validate
+  - simulate
+
+# --- Stage 1: validate seeds (fast pre-check) ---
+# Catches broken YAML, schema violations, and SDF generation errors before
+# spending CI minutes on a full simulation.
+validate-seeds:
+  stage: validate
+  image: $SIMSENTRY_IMAGE
+  timeout: 5 minutes
+  # The image ships the ROS 2 + Gazebo runtime. The simsentry release
+  # SIMSENTRY_VERSION names installs from PyPI, into SimSentry's own
+  # environment in the image (/opt/simsentry/venv) at the image's pins.
+  # simsentry-install keeps your job's pip settings out of that install, apart
+  # from the ones that say how to reach an index, so a mirror or a proxy still
+  # works.
+  # (simulate-scenarios gets it via ci/run-ci.sh instead.)
+  script:
+    - simsentry-install "simsentry==${SIMSENTRY_VERSION}"
+    - simsentry validate --suite "$SCENARIO_PATH" --strict
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - when: manual
+      allow_failure: true
+
+# --- Stage 2: run simulations ---
+# Executes every scenario seed through the full Gazebo + Nav2 pipeline via
+# ci/run-ci.sh. Any non-zero exit fails the job. The script's header lists its
+# exit codes.
+#
+# The run script handles Xvfb startup, SimSentry installation, validation,
+# simulation, and cleanup automatically.
+simulate-scenarios:
+  stage: simulate
+  image: $SIMSENTRY_IMAGE
+  # 90 leaves room for the bundled starter pack, the rest of the job and a
+  # slower runner. The measured run times are at
+  # https://simsentry.io/docs/requirements/#cpus-shared-memory-and-run-time
+  # If your project-level job timeout is lower than 90 minutes, raise it too.
+  timeout: 90 minutes
+  needs:
+    - validate-seeds
+  variables:
+    DISPLAY: ":99"
+  script:
+    # Each Gazebo worker's Fast DDS shared memory takes up to 14 MiB of /dev/shm with
+    # the reference robot, and a job's /dev/shm is 64 MiB unless the runner's
+    # config.toml sets shm_size. GitLab's hosted saas-linux runners run privileged, so
+    # the job can raise it. On a runner that is not privileged the mount fails, and
+    # runs above --parallel 4 need shm_size set in the runner's config.toml.
+    - mount -o remount,size=512m /dev/shm || echo "/dev/shm stays at its size; set shm_size in the runner's config.toml to run above --parallel 4."
+    - mkdir -p "$REPORT_DIR/replays"
+    - chmod +x ci/run-ci.sh
+    - ci/run-ci.sh
+  artifacts:
+    when: always
+    reports:
+      junit: ${REPORT_DIR}/simsentry_results.xml
+    paths:
+      - ${REPORT_DIR}/replays/
+      - ${REPORT_DIR}/summary.md
+    expire_in: 7 days
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - when: manual
+      allow_failure: true
+
+# --- Advanced tips ---
+#
+# --- Post the run summary as an MR note ---
+#   ${REPORT_DIR}/summary.md renders natively in an MR note. GitLab has no
+#   built-in step that posts a job's output to the MR, so you need a project
+#   access token with api scope, stored as a masked CI/CD variable (for
+#   example GITLAB_MR_TOKEN). On GitLab.com a project access token needs a
+#   Premium or Ultimate subscription. Add this to simulate-scenarios. It
+#   posts a new note on every pipeline:
+#
+#     after_script:
+#       - |
+#         if [ -n "$CI_MERGE_REQUEST_IID" ] && [ -f "$REPORT_DIR/summary.md" ]; then
+#           curl --silent --request POST \
+#             --header "PRIVATE-TOKEN: ${GITLAB_MR_TOKEN}" \
+#             --data-urlencode "body@${REPORT_DIR}/summary.md" \
+#             "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}/notes"
+#         fi
+#
+# --- Run only specific tags ---
+#   Set the TAGS variable:
+#     variables:
+#       TAGS: "narrow,zone_compliance"
+#
+# --- Override a variable for one pipeline ---
+#   When you start a pipeline from Build → Pipelines → New pipeline, you
+#   can set variables that override the ones above for that pipeline only.
+#   The project's "Minimum role to use pipeline variables" setting controls
+#   who can set them. On GitLab.com it defaults to no_one_allowed for a new
+#   project in a new namespace.
+#
+# --- Run a single seed file ---
+#   Override SCENARIO_PATH to point to a directory containing only the seed
+#   you want to test, or set it in a manual pipeline run.
+#
+# --- Use SimSentry Pro in CI ---
+#   Pro is a Python package (simsentry-pro), not a separate Docker image.
+#   It installs on top of the same CI image from a private package index.
+#   The license key from your purchase email is the token for that index.
+#   Store the key as a masked CI/CD variable named SIMSENTRY_LICENSE
+#   (Settings → CI/CD → Variables). Then add the Pro install to both jobs:
+#   in validate-seeds after its simsentry-install line, and in
+#   simulate-scenarios before the ci/run-ci.sh call. The run script then
+#   finds that simsentry release already installed and keeps it.
+#
+#     - simsentry-install "simsentry==${SIMSENTRY_VERSION}"
+#     - simsentry-install --upgrade --extra-index-url
+#       "https://__token__:${SIMSENTRY_LICENSE}@<index-host>/simple/" "simsentry-pro==${SIMSENTRY_VERSION}"
+#
+#   (<index-host> comes from the purchase email. CI/CD variables are exported
+#   into the job environment, which is all the license check needs at run
+#   time.) simsentry-pro requires the simsentry release it was tested with,
+#   so one SIMSENTRY_VERSION names both. Pro adds the pro suite (32 seeds)
+#   and the pro-limits suite (1 seed), dynamic actors, the scenario
+#   generator, and JSON/HTML evidence reports. Set SCENARIO_PATH: "pro" to
+#   run the pro suite. "pro-limits" is a speed-limit suite, which fails by
+#   design on a robot that does not cap its own speed.
+#
+# --- Add a Slack notification on failure ---
+#   In the project, select Settings → Integrations → GitLab for Slack app
+#   and install the app. On GitLab Self-Managed an administrator must
+#   turn on the integration first. Then select the Pipeline event, enter
+#   the Slack channel for it, and select "Notify only broken pipelines".
+#
+# --- Include this template from another repo ---
+#   include:
+#     - project: 'my-org/simsentry-templates'
+#       ref: main
+#       file: 'ci/gitlab-ci-template.yml'
+#
+# --- Select the robot under test ---
+#   The seed describes the scenario, not the robot. The default robot is the
+#   TurtleBot3 Waffle. To run another built-in robot, set robot.model in
+#   simsentry.yaml (for example turtlebot3_burger) and point
+#   SIMSENTRY_CONFIG at that file. On a direct "simsentry run" call you can
+#   also pass --robot turtlebot3_burger, which wins over simsentry.yaml. For
+#   a robot of your own, see "Your own robot".
+#
+# --- Your own robot ---
+#   To test with your own robot instead of TurtleBot3:
+#
+#   1. Create a simsentry.yaml in your repo root:
+#
+#        version: 1
+#        robot:
+#          model: custom
+#          urdf_path: ./robots/my_robot.urdf    # relative to simsentry.yaml
+#          # sdf_path: ./robots/my_robot.sdf    # optional, auto-converted if omitted
+#        navigation:
+#          nav2_params: ./config/nav2_params.yaml
+#          # behavior_tree: ./config/nav_bt.xml
+#
+#   2. Set the SIMSENTRY_CONFIG variable:
+#        variables:
+#          SIMSENTRY_CONFIG: "./simsentry.yaml"
+#
+#   3. Ensure the URDF and nav2_params files are checked into your repo.
+#      run-ci.sh picks up SIMSENTRY_CONFIG and passes --config to SimSentry.
+#
+#   Note: SimSentry does not run xacro, so flatten a xacro file to plain URDF
+#   first. https://simsentry.io/docs/robot/ covers the full setup.

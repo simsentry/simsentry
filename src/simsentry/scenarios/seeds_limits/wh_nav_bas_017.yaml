@@ -1,0 +1,38 @@
+# Intent: The seed sets a 0.18 m/s speed limit on a ramp surface. A robot passes the speed gate
+#   when it limits its speed to 0.18 m/s or less.
+# Family: speed_governance
+# Derived from:
+#   - ISO 3691-4 speed-governance concept, on a low-friction ramp proxy
+#   The 0.18 m/s limit is a value chosen for this seed, not an ISO figure. It is set below the
+#   reference TurtleBot3 waffle's 0.26 m/s top speed, so a reference waffle that does not cap its
+#   own speed fails.
+# Passability: the continuous free width over the aisle route is 1.7 m (robots up to 0.7 m wide).
+#   The start and goal are in 4.0 m perimeter corridors.
+# Clearance floor: 0.10 m, the authored value. The three reference robots ran this seed 178 times
+#   across both engines. The lowest reading was 0.485 m, from Carter in 6 runs on Isaac Sim.
+id: wh_nav_bas_017
+pack: warehouse_nav_v1
+seed: 117
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.7
+  shelf_height_m: 5.0
+  num_aisles: 4
+  surface: ramp_transition
+
+actors:
+  robot:
+    start: {x: -14.1, y: -2.1, yaw: 0.0}
+    goal:  {x: 14.1, y: -2.1, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 300
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.10}
+  max_speed_mps: {max: 0.18}
+  goal_reached: true
+
+tags: [speed_limit, tight_aisle, ramp_transition]

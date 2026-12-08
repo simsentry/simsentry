@@ -1,0 +1,37 @@
+# Intent: The robot sees a test plate set at 45 degrees just inside an aisle entrance and passes it
+#   without contact or a clearance breach.
+# Family: static_obstacle
+# Derived from:
+#   - B56.5 500 mm flat plate
+#   - B56.5 45 degree orientation variant, at an offset placement near an aisle entrance
+# Passability: the bypass inside the aisle has a free width of 1.22 m south of the plate (robots up
+#   to 0.7 m wide). The start and goal are in 4.0 m corridors.
+# Clearance floor: 0.10 m, the authored value. The three reference robots ran this seed 130 times
+#   across both engines. The lowest reading was 0.244 m, from Carter in 6 runs on Isaac Sim.
+id: wh_nav_bas_007
+pack: warehouse_nav_v1
+seed: 417829365
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.7
+  shelf_height_m: 5.0
+  num_aisles: 4
+  surface: tiles
+  obstacles:
+    - {shape: box, x: -11.6, y: -1.55, yaw: 0.7854, size_x: 0.5, size_y: 0.02, size_z: 0.5, label: test_plate}
+
+actors:
+  robot:
+    start: {x: -14.1, y: -2.1, yaw: 0.0}
+    goal:  {x: 4.7, y: -2.1, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 240
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.10}
+  goal_reached: true
+
+tags: [basic, static_obstacle, clearance_gate]

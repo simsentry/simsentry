@@ -1,0 +1,81 @@
+# SimSentry CI: Verification with your own robot
+#
+# End-to-end test of the CI path with your own robot, using the test
+# diffbot's URDF and Nav2 params fixtures. Runs a single seed (tagged
+# "smoke", wh_nav_bas_001) to keep verification fast on emulated amd64.
+#
+# Usage:
+#   docker compose -f docker-compose.ci-byos.yml up --build --abort-on-container-exit
+#
+# What it verifies:
+#   - Config discovery via SIMSENTRY_CONFIG env var
+#   - URDF->SDF conversion for the test diffbot
+#   - Loading the diffbot's Nav2 parameters
+#   - Full pipeline: validate -> simulate -> JUnit report
+#   - run-ci.sh with the diffbot's config
+#
+# View results:
+#   cat output/simsentry_results.xml
+
+services:
+  simsentry-ci-byos:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ci
+    image: simsentry:ci-byos
+    container_name: simsentry-ci-byos
+    volumes:
+      - ./src:/workspace/src
+      - ./ci:/workspace/ci:ro
+      - ./output:/workspace/output
+      # Mount fixtures so the diffbot's config can resolve its relative paths
+      # (urdf_path: ./robots/test_diffbot.urdf, nav2_params: ./nav2_params_diffbot.yaml)
+      - ./src/tests/fixtures:/workspace/byos-fixtures:ro
+    environment:
+      - ROS_DOMAIN_ID=42
+      - DISPLAY=:99
+      # --- Your own robot ---
+      - SIMSENTRY_CONFIG=/workspace/byos-fixtures/simsentry_custom_robot_nav2.yaml
+      - SCENARIO_PATH=starter
+      - REPORT_DIR=/workspace/output
+      - TAGS=smoke
+      - VERBOSE=2
+    command:
+      - bash
+      - -c
+      - |
+        set -euo pipefail
+
+        echo "========================================"
+        echo " SimSentry CI: Verification with your own robot"
+        echo "========================================"
+        echo ""
+        echo "Config:     $$SIMSENTRY_CONFIG"
+        echo "Robot:      custom (test_diffbot)"
+        echo "Nav2:       custom (nav2_params_diffbot.yaml)"
+        echo "Tag filter: smoke (runs 1 seed)"
+        echo ""
+
+        # Show the diffbot's config for verification
+        echo "--- simsentry.yaml contents ---"
+        cat "$$SIMSENTRY_CONFIG"
+        echo "--- end ---"
+        echo ""
+
+        # Verify URDF and Nav2 params are accessible
+        if [ ! -f /workspace/byos-fixtures/robots/test_diffbot.urdf ]; then
+          echo "ERROR: URDF not found at expected path"
+          exit 2
+        fi
+        echo "URDF found: /workspace/byos-fixtures/robots/test_diffbot.urdf"
+
+        if [ ! -f /workspace/byos-fixtures/nav2_params_diffbot.yaml ]; then
+          echo "ERROR: Nav2 params not found at expected path"
+          exit 2
+        fi
+        echo "Nav2 params found: /workspace/byos-fixtures/nav2_params_diffbot.yaml"
+        echo ""
+
+        # Run the full CI pipeline via run-ci.sh
+        /workspace/ci/run-ci.sh

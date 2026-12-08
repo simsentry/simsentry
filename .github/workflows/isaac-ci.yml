@@ -1,0 +1,218 @@
+# SimSentry: Isaac Sim Dispatch Workflow
+#
+# Runs the warehouse navigation suite on the Isaac Sim engine (`--engine
+# isaac`) by sending the work to a prepared cloud GPU host over SSH. Isaac
+# needs a CUDA-capable NVIDIA GPU that meets Isaac Sim's requirements, so
+# this never runs on a GitHub-hosted runner directly. The `ubuntu-latest`
+# job here only dispatches the work. It copies the source under test to the
+# host, runs the sweep script (src/simsentry/tools/host_sweep.py) there,
+# pulls the replay bundles back, and regenerates a JUnit report from them.
+#
+# It is intentionally NOT a push gate, because every run uses time on the
+# paid GPU host. It runs only when started in one of two ways:
+#   - Manual run from the Actions tab (workflow_dispatch), or
+#   - Add the `isaac-ci` label to a pull request.
+#
+# Prerequisites (configured once, out of band):
+#   1. A GPU host reachable over SSH, with an editable install of both the
+#      free and Pro packages, ROS 2, and the Isaac Sim ROS 2 bridge. Isaac
+#      support lives in simsentry-pro, which this public repo does not check
+#      out. The host supplies it. This job refreshes only the free source
+#      under test. Because the install is editable, no reinstall is needed.
+#   2. The repository secrets and variables below.
+#
+# Required secrets:
+#   ISAAC_SSH_HOST        Hostname / IP of the GPU host.
+#   ISAAC_SSH_USER        SSH user.
+#   ISAAC_SSH_KEY         Private key (PEM) authorized on the host.
+#   ISAAC_SSH_PORT        SSH port (optional; defaults to 22).
+#
+# Required repository variables (vars.*):
+#   ISAAC_REMOTE_DIR      Absolute dir on the host holding the synced repo.
+#   ISAAC_SEEDS_DIR       Absolute dir on the host holding the seed YAMLs.
+#   ISAAC_ROS_SETUP       Absolute path to the ROS 2 setup script to source.
+#   ISAAC_BRIDGE_ROOT     Isaac ROS 2 bridge extension root (contains lib/
+#                         and rclpy/), prepended to the run's library paths.
+#   ISAAC_LAUNCHER        Command that launches `simsentry` on the host
+#                         under the simulator's bundled interpreter.
+#   ISAAC_HOST_PYTHON     System Python that runs the sweep script
+#                         (optional; defaults to `python3`). Must NOT be the
+#                         simulator's bundled interpreter. host_sweep.py uses
+#                         only the standard library and runs by file path, so
+#                         it needs no install. Its child shells must keep the
+#                         system ROS 2 CLI on PATH.
+#   ISAAC_CI_DEFAULT_SEEDS  Seeds to run when none are passed (optional;
+#                         defaults to one seed, as a smoke test).
+#
+# Viewing results:
+#   - "SimSentry Isaac Results" PR check (per-seed pass/fail from the
+#     regenerated JUnit).
+#   - The run summary shows how often the verdict changed across repeated
+#     runs.
+#   - The "simsentry-isaac" artifact holds the replay bundles plus the
+#     aggregated verdicts and the flip-rate JSON.
+
+name: SimSentry Isaac CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Comma-separated seed ids (blank = ISAAC_CI_DEFAULT_SEEDS)"
+        required: false
+        type: string
+      runs:
+        description: "Repeated runs per seed, to sample how stable the verdict is"
+        required: false
+        default: "1"
+        type: string
+      timeout:
+        description: "Replaces every seed's time budget, in seconds (simsentry run --timeout)"
+        required: false
+        default: "400"
+        type: string
+  pull_request:
+    types: [labeled]
+
+# One GPU host with a shared ROS 2 daemon runs one sweep at a time, so every
+# run (label-triggered or manual) goes through a single group and waits its
+# turn. With cancel-in-progress false, a new run queues instead of canceling
+# the running one. Killing a sweep mid-run would leave orphan processes on
+# the host and stale topics in the daemon's cache for the next run.
+concurrency:
+  group: simsentry-isaac
+  cancel-in-progress: false
+
+jobs:
+  isaac:
+    name: Isaac scenario dispatch
+    # Manual dispatch always runs. A PR runs only when labeled `isaac-ci`.
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'isaac-ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+
+    env:
+      # Everything host-specific is a secret or a variable, so this file
+      # assumes nothing about the provider, the hardware, or the paths.
+      ISAAC_SSH_HOST: ${{ secrets.ISAAC_SSH_HOST }}
+      ISAAC_SSH_USER: ${{ secrets.ISAAC_SSH_USER }}
+      ISAAC_SSH_PORT: ${{ secrets.ISAAC_SSH_PORT || '22' }}
+      ISAAC_REMOTE_DIR: ${{ vars.ISAAC_REMOTE_DIR }}
+      ISAAC_SEEDS_DIR: ${{ vars.ISAAC_SEEDS_DIR }}
+      ISAAC_ROS_SETUP: ${{ vars.ISAAC_ROS_SETUP }}
+      ISAAC_BRIDGE_ROOT: ${{ vars.ISAAC_BRIDGE_ROOT }}
+      ISAAC_LAUNCHER: ${{ vars.ISAAC_LAUNCHER }}
+      ISAAC_HOST_PYTHON: ${{ vars.ISAAC_HOST_PYTHON || 'python3' }}
+      # Inputs win on manual dispatch. A label-triggered PR run has no
+      # inputs, so it falls back to the default seed list.
+      SEEDS: ${{ inputs.seeds || vars.ISAAC_CI_DEFAULT_SEEDS || 'wh_nav_bas_001' }}
+      RUNS: ${{ inputs.runs || '1' }}
+      RUN_TIMEOUT: ${{ inputs.timeout || '400' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure SSH access to the GPU host
+        env:
+          ISAAC_SSH_KEY: ${{ secrets.ISAAC_SSH_KEY }}
+        run: |
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$ISAAC_SSH_KEY" > "$HOME/.ssh/isaac_key"
+          chmod 600 "$HOME/.ssh/isaac_key"
+          ssh-keyscan -p "$ISAAC_SSH_PORT" -H "$ISAAC_SSH_HOST" \
+            >> "$HOME/.ssh/known_hosts" 2>/dev/null || true
+          # Reusable SSH command and a unique per-run output dir on the host.
+          echo "SSH=ssh -i $HOME/.ssh/isaac_key -p $ISAAC_SSH_PORT -o StrictHostKeyChecking=accept-new" >> "$GITHUB_ENV"
+          echo "REMOTE=$ISAAC_SSH_USER@$ISAAC_SSH_HOST" >> "$GITHUB_ENV"
+          echo "REMOTE_OUT=$ISAAC_REMOTE_DIR/output/isaac_ci_${{ github.run_id }}" >> "$GITHUB_ENV"
+
+      - name: Sync source under test to the host
+        run: |
+          # Copy the PR's free source over the host's editable install so the
+          # sweep runs this PR's code. --delete is left off, so the Pro source
+          # and the rest of the host setup stay in place.
+          rsync -az --exclude '__pycache__' --exclude '*.pyc' \
+            -e "$SSH" ./src/ "$REMOTE:$ISAAC_REMOTE_DIR/src/"
+
+      - name: Run the Isaac sweep on the host
+        run: |
+          # host_sweep.py uses only the standard library. Run it by file path
+          # under the system interpreter (no install). It resets the ROS 2
+          # daemon and kills leftover navigation processes between runs.
+          $SSH "$REMOTE" "$ISAAC_HOST_PYTHON '$ISAAC_REMOTE_DIR/src/simsentry/tools/host_sweep.py' run \
+            --engine isaac \
+            --seeds '$SEEDS' \
+            --runs '$RUNS' \
+            --seeds-dir '$ISAAC_SEEDS_DIR' \
+            --output-base '$REMOTE_OUT' \
+            --timeout '$RUN_TIMEOUT' \
+            --ros-setup '$ISAAC_ROS_SETUP' \
+            --isaac-bridge-root '$ISAAC_BRIDGE_ROOT' \
+            --launcher '$ISAAC_LAUNCHER'"
+
+      - name: Aggregate verdicts on the host
+        run: |
+          HS="$ISAAC_HOST_PYTHON '$ISAAC_REMOTE_DIR/src/simsentry/tools/host_sweep.py'"
+          $SSH "$REMOTE" "$HS aggregate '$REMOTE_OUT' '$REMOTE_OUT/aggregate.json'"
+          $SSH "$REMOTE" "$HS flip-stats '$REMOTE_OUT/aggregate.json' '$REMOTE_OUT/flip_stats.json'"
+
+      - name: Pull results back
+        run: |
+          mkdir -p isaac-output
+          rsync -az -e "$SSH" "$REMOTE:$REMOTE_OUT/" ./isaac-output/
+
+      - name: Remove the run's output tree from the host
+        if: always()
+        run: $SSH "$REMOTE" "rm -rf '$REMOTE_OUT'" || true
+
+      - name: Regenerate JUnit from the pulled replay bundles
+        run: |
+          python3 -m pip install --quiet -e ./src
+          mkdir -p consolidated/replays
+          # host_sweep writes each run to <seed>_run<n>/replays/<seed>/. The
+          # first run of each seed is the verdict this check reports. The
+          # repeated runs feed the stability summary instead.
+          for d in isaac-output/*_run1/replays/*/; do
+            [ -d "$d" ] && cp -r "$d" consolidated/replays/
+          done
+          simsentry report --input consolidated --format junit --all-replays
+
+      - name: Summarize verdict stability
+        if: always()
+        run: |
+          if [ -f isaac-output/flip_stats.json ]; then
+            {
+              echo '### Isaac verdict stability'
+              echo ''
+              echo '```json'
+              cat isaac-output/flip_stats.json
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # Comment mode stays off, because the "SimSentry Isaac Results" check
+      # in the Checks tab already shows the per-scenario verdicts. The job
+      # summary stays on because this workflow writes no summary.md.
+      - name: Publish Isaac results to PR
+        if: always()
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        with:
+          files: consolidated/simsentry_results.xml
+          check_name: SimSentry Isaac Results
+          comment_mode: "off"
+
+      - name: Upload Isaac artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simsentry-isaac
+          path: |
+            isaac-output/
+            consolidated/simsentry_results.xml
+          if-no-files-found: warn
+          retention-days: 14

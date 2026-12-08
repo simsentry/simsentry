@@ -1,0 +1,39 @@
+# Intent: The robot holds a clearance floor along a 4.0 m rack aisle, through an island gap into the
+#   next aisle, and on to a goal in that aisle.
+# Family: clearance_envelope
+# Derived from:
+#   - ISO 3691-4 clearance envelope concept in the counterbalance class
+#   - a dry ceramic tile regime (wet tile is not modeled)
+#   The corridor is wide enough for the standard's 0.5 m figure, which is a site policy here. A site
+#   that requires it sets site.min_clearance_m.
+# Passability: the continuous free width is 4.0 m in the aisles and 3.47 m at the island gap (robots
+#   up to 0.7 m wide). Racking stays in lidar range on both sides for the whole drive, so
+#   localization holds along the aisles. The goal is 2.0 m from the island faces on both sides.
+# Clearance floor: 0.30 m, the largest 0.05 m step at or below 80 % of the lowest reading. The ISO
+#   3691-4 figure of 0.50 m is a site policy here. The three reference robots ran this seed 130
+#   times across both engines. The lowest reading was 0.399 m, from the burger in 35 runs on Gazebo.
+id: wh_nav_bas_015
+pack: warehouse_nav_v1
+seed: 115
+
+layout:
+  archetype: wide_industrial
+  aisle_width_m: 4.0
+  shelf_height_m: 5.0
+  num_aisles: 3
+  surface: tiles
+
+actors:
+  robot:
+    start: {x: -18.0, y: 2.0, yaw: 0.0}
+    goal:  {x: 13.3, y: -4.5, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 360
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.30}
+  goal_reached: true
+
+tags: [basic, clearance_envelope, envelope]

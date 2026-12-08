@@ -1,0 +1,57 @@
+# Exact version pins for every Python package the CI image installs with
+# pip, and for every package simsentry-pro needs on top of it, including
+# transitive dependencies and the pip toolchain itself.
+#
+# The image's build lines and every SimSentry install line pass this file
+# with -c, so the packages pip installs at build time, SimSentry's
+# environment and every later SimSentry install in a job resolve to these
+# versions. The running
+# container does not set it for other pip calls.
+# The pins remove dependency drift as a source of run-to-run variation. A
+# stack can still vary by its own design, such as a controller that samples
+# trajectories, and --reps measures that variation.
+#
+# Regenerate (from the repo root, any host with network access):
+#   python3 -m pip install --dry-run --ignore-installed --report pins.json \
+#     --python-version 3.10 --implementation cp \
+#     --abi cp310 --abi none --abi abi3 \
+#     --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
+#     --platform manylinux_2_28_x86_64 --platform any \
+#     --only-binary=:all: \
+#     "click>=8.0" "pyyaml>=6.0" "jsonschema>=4.0" "jinja2>=3.0" \
+#     "defusedxml>=0.7" "rich>=13.0" "pydantic>=2.0,<3" "numpy>=1.21,<3" \
+#     "markupsafe>=2.0" "cryptography>=42.0" "usd-core>=26.0" \
+#     pip setuptools wheel
+#   python3 -c "import json; print('\n'.join(sorted(
+#       f\"{i['metadata']['name']}=={i['metadata']['version']}\"
+#       for i in json.load(open('pins.json'))['install'])))"
+# (Python 3.10 / manylinux x86_64 matches the ros:humble-ros-base image.)
+
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+PyYAML==6.0.3
+Pygments==2.20.0
+annotated-types==0.7.0
+attrs==26.1.0
+cffi==2.1.1
+click==8.4.2
+cryptography==50.0.2
+defusedxml==0.7.1
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+markdown-it-py==4.2.0
+mdurl==0.1.2
+numpy==1.26.4
+packaging==26.2
+pip==26.1.2
+pycparser==3.11
+pydantic==2.13.4
+pydantic_core==2.46.4
+referencing==0.37.0
+rich==15.0.0
+rpds-py==0.30.0
+setuptools==83.0.0
+typing-inspection==0.4.2
+typing_extensions==4.16.0
+usd-core==26.8
+wheel==0.47.0

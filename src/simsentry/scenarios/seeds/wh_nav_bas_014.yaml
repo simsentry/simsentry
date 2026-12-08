@@ -1,0 +1,31 @@
+# Intent: The robot drives the full length of a counterbalance corridor between rows of
+#   block-storage islands, as a baseline.
+# Family: goal_and_pose
+# Derived from:
+#   - NIST F45.02 defined-area course, straight-traversal baseline
+#   - the 12 to 13 ft counterbalance aisle consensus (4.0 m)
+# Passability: the continuous free width along the corridor is 4.0 m (robots up to 0.7 m wide).
+id: wh_nav_bas_014
+pack: warehouse_nav_v1
+seed: 114
+
+layout:
+  archetype: wide_industrial
+  aisle_width_m: 4.0
+  shelf_height_m: 5.0
+  num_aisles: 3
+  surface: dry_concrete
+
+actors:
+  robot:
+    start: {x: -18.93, y: -11.0, yaw: 0.0}
+    goal:  {x: 18.93, y: -11.0, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 420
+
+gates:
+  collisions: {max: 0}
+  goal_reached: true
+
+tags: [basic, goal_and_pose, corridor]

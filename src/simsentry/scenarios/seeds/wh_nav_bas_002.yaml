@@ -1,0 +1,39 @@
+# Intent: The robot drives the full length of 1.6 m VNA aisles, the narrowest of the class, without
+#   touching a rack face.
+# Family: narrow_passage
+# Derived from:
+#   - ISO 18646-2 narrow-passage scenario family
+#   - ASTM F3244 limited-clearance category
+#   - the trade-cited 1.6 m minimum VNA aisle width
+# Passability: each of the three aisles has a free width of 1.6 m (robots up to 0.7 m wide). The
+#   start and goal are in the 4.0 m west and east perimeter corridors. The outermost rack rows stand
+#   against the north and south walls. So every route between the two corridors passes through three
+#   5.4 m aisle segments, each 1.6 m wide. A route can change aisles in the two 4.0 m cross-aisles.
+# Clearance floor: 0.10 m, the authored value. The three reference robots ran this seed 130 times
+#   across both engines. The lowest reading was 0.436 m, from Carter in 6 runs on Isaac Sim.
+id: wh_nav_bas_002
+pack: warehouse_nav_v1
+seed: 100000002
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.6
+  shelf_height_m: 5.0
+  num_aisles: 3
+  surface: dry_concrete
+  outer_rows_against_walls: true
+
+actors:
+  robot:
+    start: {x: -14.1, y: 0.0, yaw: 0.0}
+    goal:  {x: 14.1, y: 0.0, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 300
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.10}
+  goal_reached: true
+
+tags: [basic, narrow_passage, narrow]

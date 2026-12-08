@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Fast DDS settings for every ROS 2 process in a SimSentry run.
+
+  The participant profile lets each process's pool of send buffers grow.
+  By default Fast DDS 2.6 never adds a buffer, and a thread that finds
+  the pool empty waits with no time limit. The Nav2 container can
+  deadlock on that wait when the costmap filter servers, which run
+  outside it, hold bonds on /bond.
+
+  rmw_fastrtps loads the profile named "service" into each service request
+  and response endpoint, then overwrites history, reliability kind,
+  durability, deadline, lifespan and liveliness from the ROS QoS profile.
+  max_blocking_time is the only value set there that survives.
+
+  A service server answering a request first waits max_blocking_time for
+  its response writer to match the caller's response reader
+  (rmw_fastrtps, rmw_response.cpp). A short-lived client such as "ros2
+  action send_goal" can send its request before that match. At the Fast
+  DDS default of 100 ms the wait expires under concurrent discovery load,
+  and the server logs "client will not receive response". An action
+  server then drops the goal: from rclcpp_action 16.0.9 on Humble,
+  server.cpp returns before it accepts the goal. "ros2 action send_goal"
+  waits with no time limit for a response the server never sends
+  (ros2action, send_goal.py).
+-->
+<dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <profiles>
+    <participant profile_name="run_participant" is_default_profile="true">
+      <rtps>
+        <allocation>
+          <send_buffers>
+            <dynamic>true</dynamic>
+          </send_buffers>
+        </allocation>
+      </rtps>
+    </participant>
+    <data_writer profile_name="service">
+      <qos>
+        <reliability>
+          <kind>RELIABLE</kind>
+          <max_blocking_time>
+            <sec>3</sec>
+            <nanosec>0</nanosec>
+          </max_blocking_time>
+        </reliability>
+      </qos>
+    </data_writer>
+  </profiles>
+</dds>

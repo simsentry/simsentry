@@ -1,0 +1,31 @@
+{
+  "status": "error",
+  "error_message": "Drive preflight failed: a forward /cmd_vel command produced no odom motion (forward -0.0039 m, threshold 0.015 m) and the wheel joints did not turn: the drive chain (/cmd_vel \u2192 wheel joints \u2192 odometry) is not wired; check the diff-drive plugin's joint names match the URDF and that /cmd_vel is not remapped or namespaced",
+  "drive_probe": {
+    "baseline_window_s": [
+      4.335,
+      6.335
+    ],
+    "idle_drift_mps": 0.0006,
+    "idle_yaw_drift_radps": 0.0,
+    "forward_command_mps": 0.1,
+    "forward_window_s": [
+      6.335,
+      12.735
+    ],
+    "forward_moved_m": -0.0039,
+    "forward_response_mps": null,
+    "drive_state": {
+      "chassis_moved_m": 0.0008,
+      "wheel_speed_radps": 0.0004,
+      "drive_target_radps": null
+    },
+    "yaw_steps": [],
+    "yaw_floor_radps": null,
+    "yaw_probe_complete": false,
+    "heading_offset_rad": null,
+    "first_turn_steps": [],
+    "first_turn_step_notes": [],
+    "turn_step_conflict": null
+  }
+}

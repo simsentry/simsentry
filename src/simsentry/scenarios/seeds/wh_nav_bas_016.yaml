@@ -1,0 +1,36 @@
+# Intent: The robot drives to the westernmost dock bay without crossing a restricted dock apron. The
+#   apron is marked across the two bays east of that bay, set back 0.75 m from each bay divider.
+# Family: zone_compliance
+# Derived from:
+#   - ISO 3691-4 Annex A restricted-zone vocabulary at dock aprons
+#   - 2.74 m dock doors at 4.0 m centers
+#   - ramp_transition as a flat dock-ramp friction proxy, with no slope geometry
+# Passability: the route that avoids the apron runs along the northernmost 3.6 m aisle and the
+#   4.75 m corridor west of the apron (robots up to 0.7 m wide).
+id: wh_nav_bas_016
+pack: warehouse_nav_v1
+seed: 116
+
+layout:
+  archetype: wide_industrial
+  aisle_width_m: 3.6
+  shelf_height_m: 5.0
+  num_aisles: 3
+  surface: ramp_transition
+  forbidden_zones:
+    - {x_min: -15.25, x_max: -8.75, y_min: 5.9, y_max: 18.9, label: restricted_dock_apron}
+
+actors:
+  robot:
+    start: {x: 17.0, y: 1.6, yaw: 3.1416}
+    goal:  {x: -18.5, y: 17.5, yaw: 1.5708}
+
+constraints:
+  max_runtime_s: 540
+
+gates:
+  collisions: {max: 0}
+  forbidden_zone_entry: {max: 0}
+  goal_reached: true
+
+tags: [basic, zone_compliance, dock]

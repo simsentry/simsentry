@@ -1,0 +1,33 @@
+# Intent: The robot crosses the facility from a reach aisle in the south bank, through the central
+#   crossing corridor, to a goal in the staging area.
+# Family: goal_and_pose
+# Derived from:
+#   - ISO 18646-2 pose and path scenario families
+#   - Jungheinrich ETM/ETV and Mecalux 2.7 m reach-truck aisle class
+#   - a 9 m staging depth, the low end of the published range
+# Passability: the continuous free width is 2.7 m in the aisles and 3.6 m in the crossing corridor
+#   (robots up to 0.7 m wide).
+id: wh_nav_bas_011
+pack: warehouse_nav_v1
+seed: 111
+
+layout:
+  archetype: mixed_flow
+  aisle_width_m: 2.7
+  shelf_height_m: 5.0
+  num_aisles: 3
+  surface: dusty_concrete
+
+actors:
+  robot:
+    start: {x: -4.5, y: -19.15, yaw: 0.0}
+    goal:  {x: 4.5, y: 15.0, yaw: 1.5708}
+
+constraints:
+  max_runtime_s: 420
+
+gates:
+  collisions: {max: 0}
+  goal_reached: true
+
+tags: [basic, goal_and_pose, cross_facility]

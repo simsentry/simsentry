@@ -1,0 +1,119 @@
+{
+  "package": "simsentry",
+  "version": "0.1.0",
+  "license": "MIT",
+  "seed_schema": {
+    "id": "https://simsentry.io/schemas/scenario/v1.json",
+    "file": "src/simsentry/scenarios/schema/scenario_seed_v1.schema.json",
+    "sha256": "432f9d3649d81f45ab54a41bf407eef5e8b7b93318c211acac0a0ddadee3f561"
+  },
+  "suites": [
+    {
+      "name": "starter",
+      "seed_count": 18,
+      "seeds": [
+        {
+          "id": "wh_nav_bas_001",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_001.yaml",
+          "sha256": "7b4e361a5ae733113b5b8ed4bfd43c1cab7a79a304720101b7171bbc5c00a389"
+        },
+        {
+          "id": "wh_nav_bas_002",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_002.yaml",
+          "sha256": "5342a030d21a2f4076a236fad8cc38ab64f28d958ec03d405059d14419a83a74"
+        },
+        {
+          "id": "wh_nav_bas_003",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_003.yaml",
+          "sha256": "5dd852e4e5504242022ce7afd3c2dad115b2e9ff474c0ff04ef06980117dd4bf"
+        },
+        {
+          "id": "wh_nav_bas_004",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_004.yaml",
+          "sha256": "ab5e538823c54df403fc320bae16794f365c234d555a065202bc017329d21be2"
+        },
+        {
+          "id": "wh_nav_bas_005",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_005.yaml",
+          "sha256": "819cc9b53ef9774857110cf9bd8dcb716c36d5a21e90b47adb2e03e7069b39b2"
+        },
+        {
+          "id": "wh_nav_bas_006",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_006.yaml",
+          "sha256": "84577aa4c8198d8fa1dd8f144a081ae871ebbb021a30e3f54e3680b9c3b40896"
+        },
+        {
+          "id": "wh_nav_bas_007",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_007.yaml",
+          "sha256": "05ee85caf92559acc7303aff54937c548c2abdcd27600e017f6d820f7ba695a2"
+        },
+        {
+          "id": "wh_nav_bas_008",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_008.yaml",
+          "sha256": "111e70329a37964655fa827e746a4391954b4371b311aaa8cda07d6613376fc7"
+        },
+        {
+          "id": "wh_nav_bas_009",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_009.yaml",
+          "sha256": "777f1467f0b59edc6cd64611252b3eb9733103a24a6dd433302f152ae5f009f1"
+        },
+        {
+          "id": "wh_nav_bas_010",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_010.yaml",
+          "sha256": "d104bb4b9d309b1e745fe0ec12e535b34234452a75b9415a50c9a36a8e059826"
+        },
+        {
+          "id": "wh_nav_bas_011",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_011.yaml",
+          "sha256": "2379af01235bab36582c79f7cb924aab5b8e4438002da433c0f54ce6a6278012"
+        },
+        {
+          "id": "wh_nav_bas_012",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_012.yaml",
+          "sha256": "386f7b6cae525cc96a0a763dd1dc5d80db5309b1f755c8b4aca9d7c34b0edfb9"
+        },
+        {
+          "id": "wh_nav_bas_013",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_013.yaml",
+          "sha256": "db3101e6f0fbbe1c1199e6599e27232e0a2d6bdb2c36438e8819ca07ed5fd692"
+        },
+        {
+          "id": "wh_nav_bas_014",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_014.yaml",
+          "sha256": "78fce03c69b301bcf7a32696cca4999e44221f23534005c62e6a92f47d9d7235"
+        },
+        {
+          "id": "wh_nav_bas_015",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_015.yaml",
+          "sha256": "7cfcc4d4e101d174f08b63606fd3b8d22ab04cfc0282d7b97ab44c2125d2cead"
+        },
+        {
+          "id": "wh_nav_bas_016",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_016.yaml",
+          "sha256": "566aa3a75ea35abb7044bbfc2675947329a1401d8c01ea4deebf6e4a49bc09d3"
+        },
+        {
+          "id": "wh_nav_bas_018",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_018.yaml",
+          "sha256": "49bba080c643bd2420b4b8c29dd28e6e1a85d6c926d698f8004d6921d53e43c6"
+        },
+        {
+          "id": "wh_nav_bas_019",
+          "file": "src/simsentry/scenarios/seeds/wh_nav_bas_019.yaml",
+          "sha256": "6589e3f94df416d68553b407189a4783696f6fde9ae0f75c9a949afc8bc2559a"
+        }
+      ]
+    },
+    {
+      "name": "limits",
+      "seed_count": 1,
+      "seeds": [
+        {
+          "id": "wh_nav_bas_017",
+          "file": "src/simsentry/scenarios/seeds_limits/wh_nav_bas_017.yaml",
+          "sha256": "e01b389acf9ec57a91a96426edd06b5175cbaa6ccc08ea46dd3146f754afb4b3"
+        }
+      ]
+    }
+  ]
+}

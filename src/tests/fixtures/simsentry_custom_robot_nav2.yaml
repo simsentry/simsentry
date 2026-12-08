@@ -1,0 +1,15 @@
+version: 1
+
+robot:
+  model: custom
+  urdf_path: ./robots/test_diffbot.urdf
+  # sdf_path omitted: triggers URDF→SDF conversion
+
+navigation:
+  nav2_params: ./nav2_params_diffbot.yaml
+  # behavior_tree omitted: use Nav2 default BT
+
+engine: gazebo
+headless: true
+report_dir: ./output
+report_format: junit

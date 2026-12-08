@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: MIT
+# The TurtleBot3 waffle's Nav2 overlay on Gazebo: the values SimSentry
+# merges onto nav2_bringup's stock parameters.
+#
+# Costmaps: the inflation layer puts cost on every cell nearer an obstacle
+# than inflation_radius. Stock's 0.55 m puts cost on the centerline of any
+# aisle narrower than 1.1 m, so the global planner detours around the
+# racking whenever open floor exists, and narrow-aisle seeds then never
+# exercise narrow-aisle driving. This tune sets inflation_radius 0.16 m
+# above robot_radius, so the cost ends 0.16 m outside the circle.
+# cost_scaling_factor sets how fast the cost decays beyond the circle, and
+# the tune keeps its stock 3.0. A forbidden zone is inflated with these
+# same settings: the run adds an inflation layer after the keepout filter,
+# because a filter mask is applied after the costmap plugins.
+#
+# Robot radius: Nav2 takes robot_radius as the radius of a circle that
+# encloses the robot. The planner and DWB refuse a pose only when the
+# robot's center is on a cell within that radius of an obstacle. DWB
+# weighs the cost outside those cells at 0.02 against 32 for its path
+# critics, so it follows a plan up to them. The waffle's outline reaches
+# 0.238 m from base_link at its rear corners. At the 0.05 m costmap
+# resolution stock's 0.22 m lets the center reach a cell 0.25 m from an
+# obstacle, which leaves a waffle turning in place 0.012 m. The radius is
+# set so that, beside mapped structure, the nearest cell the center can
+# reach is at least 0.15 m beyond the outline's farthest point: at 0.38
+# that cell is 0.39 m from the obstacle. The narrowest gap the planner
+# routes through depends on where the cells fall. A path search on a
+# 0.05 m grid model of the costmap finds a route through gaps as narrow as
+# 0.79 m and none through some as wide as 0.92 m. The model places the
+# grid at a random offset to each gap. The widths come from that model,
+# not from a Nav2 run. The published footprint is the same circle, and the
+# spin and backup behaviors check it. The obstacle and voxel layers clear
+# the cells under it, so a body only the lidar sees leaves the costmap
+# once it is inside the circle, and the 0.15 m does not hold beside it.
+#
+# Obstacle range: stock marks an obstacle out to 2.5 m (obstacle_max_range)
+# and clears out to 3.0 m (raytrace_max_range). So any part of an unmapped
+# obstacle 2.5 to 3.0 m away is cleared and not marked again until it is
+# within 2.5 m. The planner then finds a route through it, and the robot
+# drives back and forth in front of an obstacle that blocks its route.
+# Marking out to 3.0 m, the clearing range, means the costmap clears an
+# obstacle only where it can mark it again.
+#
+# Rays with no return: Gazebo's ray sensor reports a ray that hits nothing
+# within its 3.5 m as infinite, and Nav2 clears a cell only along a ray
+# that holds a return. A pedestrian crossing the aisle in front of a
+# cross-aisle leaves its marks across the lane, and no ray through them
+# returns. The marks stand as a wall, and the planner takes one of its
+# one-cell passages by chance. inf_is_valid treats an infinite range as a
+# return at the maximum, so the ray clears out to raytrace_max_range and
+# the marks laid at one update are cleared at the next. The Isaac overlay
+# leaves the key unset: its scan comes from a point cloud converter whose
+# infinite range is an empty bin, and its returns reach the far walls.
+#
+# Goal acceptance: stock yaw_goal_tolerance (0.25 rad, 14.3°) is narrower
+# than DWB's in-place settle dynamics. The robot arrives, then oscillates
+# hunting the final heading until the progress checker aborts and the
+# recovery replan re-checks. 0.5 rad accepts "arrived facing roughly the
+# declared direction". xy_goal_tolerance keeps its stock value and is
+# listed because, with yaw_goal_tolerance, it decides when Nav2 accepts the
+# goal.
+#
+# DWB critics: at stock weights (goal critics 24, path critics 32) the
+# local goal behind a rack corner pulls the controller into the corner,
+# where it wedges against the rack face and Nav2 aborts. Halving the goal
+# critics weights the planned line over the local goal around the corner.
+# The path critics stay at stock: raising them tightens the line at every
+# corner and gap, and costs clearance on the margin seeds.
+#
+# Minimum speeds: DWB leaves a sampled velocity out only when its speed is
+# under min_speed_xy and its turn rate is under min_speed_theta, and stock
+# sets both to 0. The slowest turn in place then stays a legal command, and
+# beside a body it can be the cheapest one, so the robot can stand there
+# until a recovery runs or the body moves. min_speed_xy 0.05 m/s is the
+# slowest speed that covers the progress checker's 0.5 m within its 10 s,
+# and min_speed_theta 0.32 rad/s turns the robot half a circle in that
+# time. Paired on the 52 Gazebo seeds with the circle above, these minimum
+# speeds took the wh_nav_adv_001 runs that stood 19 s or more from 29 of
+# 250 to none, and none of 2,420 runs with them spent more than four of
+# the behavior tree's six retries. In 1,730 paired runs, Nav2's controller
+# gave up with "Controller patience exceeded" in 15 runs with them and in
+# 4 without them, and all 15 passed.
+#
+# AMCL motion noise: Nav2's AMCL runs the corrected differential motion
+# model. Its stock alpha1 to alpha4 of 0.2 are the old model's values,
+# which the ROS wiki at http://wiki.ros.org/amcl says fit only that model.
+# Per 0.25 m update the stock values draw 0.11 rad and 0.11 m of noise per
+# particle, nine times the old model's draw, on a simulated robot whose
+# odometry is exact. The particle cloud then reaches a wrong pose that an
+# unmapped body makes score higher than the true one. Recorded runs and
+# their replays found such a wrong pose in two places: beside a parked
+# forklift's side, and in wh_nav_adv_003's cross-aisle segment between the
+# south pallets. In that segment most of the 3.5 m scan ends on the two
+# unmapped pallets. The values say how noisy the odometry is, and this
+# odometry is exact, so the tune sets 0.001. At 0.001 AMCL rarely
+# corrects a wrong start heading. The run starts AMCL on the true pose of a
+# stationary robot, so AMCL's start heading is correct. The Isaac
+# TurtleBot3 overlays set the same values.
+# https://simsentry.io/docs/robot/#amcl-motion-noise gives the belief
+# errors measured on the 52 Gazebo seeds and in that segment, and the runs
+# they come from.
+#
+# The robot radius, inflation, obstacle range and goal-checker values are
+# the same in the waffle's Isaac Sim overlay, so on both engines the
+# planner prefers the same routes and Nav2 accepts the goal at the same
+# tolerances. inf_is_valid is set in this overlay only, for the reason
+# above. The FollowPath block is DWB-only. The Isaac Sim overlay weights
+# MPPI's critics toward the path over the goal the same way.
+
+amcl:
+  ros__parameters:
+    alpha1: 0.001
+    alpha2: 0.001
+    alpha3: 0.001
+    alpha4: 0.001
+
+controller_server:
+  ros__parameters:
+    FollowPath:
+      GoalDist.scale: 12.0
+      GoalAlign.scale: 12.0
+      min_speed_xy: 0.05
+      min_speed_theta: 0.32
+    general_goal_checker:
+      xy_goal_tolerance: 0.25
+      yaw_goal_tolerance: 0.5
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      robot_radius: 0.38
+      inflation_layer:
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.54
+      voxel_layer:
+        scan:
+          obstacle_max_range: 3.0
+          inf_is_valid: true
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      robot_radius: 0.38
+      inflation_layer:
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.54
+      obstacle_layer:
+        scan:
+          obstacle_max_range: 3.0
+          inf_is_valid: true

@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: If you use SimSentry in your work, please cite it as below.
+type: software
+title: SimSentry
+abstract: >-
+  Simulation-based verification for autonomous warehouse navigation: scenario
+  seeds, hard pass/fail gates, JUnit reports, and replay bundles for ROS 2
+  Nav2 stacks.
+authors:
+  - family-names: Kobiolka
+    given-names: Tim
+    affiliation: SimSentry
+version: 0.1.0
+license: MIT
+url: https://simsentry.io
+repository-code: https://github.com/simsentry/simsentry
+keywords:
+  - robotics
+  - simulation
+  - testing
+  - ROS 2
+  - navigation
+  - warehouse

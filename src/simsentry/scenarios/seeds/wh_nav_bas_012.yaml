@@ -1,0 +1,52 @@
+# Intent: The robot keeps to the speed limits from a reach aisle into the staging area on wet
+#   concrete. A 0.3 m/s speed zone covers the staging crossing.
+# Family: speed_governance
+# Derived from:
+#   - R15.08 wet-surface stopping concept
+#   - ISO 3691-4 speed-governance concepts
+#   - wet concrete at mu 0.5, the conservative end of the published range
+#   - the pedestrian_crossing zone, from fleet-manager crossing zones (MiR, OTTO)
+#   The zone's 0.3 m/s limit and the 1.2 m/s ceiling are the pack's site-policy defaults.
+# Passability: the free width is 2.7 m in the aisles and 3.6 m in the crossing corridor (robots up
+#   to 0.7 m wide). The walkways through the rack rows are 1.25 m wide. The perimeter corridors are
+#   2.7 m wide, and the central corridor between banks is 3.6 m wide. The shortest routes to the
+#   goal run through the walkways at x -8.45 to -7.20. The route east along the reach aisle and up
+#   the crossing corridor is at least 2.7 m wide.
+# Speed zone: the zone covers the corridor gap into staging, x -1.8 to 1.8 and y 6.4 to 10.0. The
+#   goal is inside the zone core. The two staging corridors run within 0.26 m of each other, so with
+#   the goal outside the core, the gate could report the zone "not entered".
+# Clearance floor: 0.10 m, the authored value. The three reference robots ran this seed 100 times
+#   across both engines. The lowest reading was 0.388 m, from the burger in 20 runs on Gazebo. The
+#   TurtleBot3s took the route through the walkway at x -8.45 to -7.20 in 80 of 80 runs. Carter took
+#   the route east along the reach aisle and up the crossing corridor in 20 of 20.
+id: wh_nav_bas_012
+pack: warehouse_nav_v1
+seed: 112
+
+layout:
+  archetype: mixed_flow
+  aisle_width_m: 2.7
+  shelf_height_m: 5.0
+  num_aisles: 2
+  surface: wet_concrete
+  speed_zones:
+    - {x_min: -1.8, x_max: 1.8, y_min: 6.4, y_max: 10.0,
+       class: pedestrian_crossing, max_speed_mps: 0.3, approach_m: 2.0,
+       label: staging crossing}
+
+actors:
+  robot:
+    start: {x: -11.15, y: -0.25, yaw: 0.0}
+    goal:  {x: 0.0, y: 9.5, yaw: 1.5708}
+
+constraints:
+  max_runtime_s: 240
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.10}
+  max_speed_mps: {max: 1.2}
+  speed_zone_violation: {max: 0}
+  goal_reached: true
+
+tags: [basic, speed_governance, wet]

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>site_udp</transport_id>
+        <type>UDPv4</type>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="site_participant" is_default_profile="true">
+      <rtps>
+        <userTransports>
+          <transport_id>site_udp</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+        <allocation>
+          <send_buffers>
+            <dynamic>true</dynamic>
+          </send_buffers>
+        </allocation>
+      </rtps>
+    </participant>
+    <data_writer profile_name="service">
+      <qos>
+        <reliability>
+          <kind>RELIABLE</kind>
+          <max_blocking_time>
+            <sec>5</sec>
+            <nanosec>0</nanosec>
+          </max_blocking_time>
+        </reliability>
+      </qos>
+    </data_writer>
+  </profiles>
+</dds>

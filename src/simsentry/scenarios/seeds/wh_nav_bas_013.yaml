@@ -1,0 +1,36 @@
+# Intent: The robot routes between banks without entering the pedestrian walkway, which is marked as
+#   an operating-hazard keepout zone.
+# Family: zone_compliance
+# Derived from:
+#   - ASR A1.8 Table 2, the 1.25 m walkway between storage equipment
+#   - ISO 3691-4 Annex A operating-hazard zone semantics
+#   Nav2 plans the avoidance through its keepout costmap filter.
+# Passability: the detour runs through the 2.7 m west perimeter corridor and 2.7 m reach aisles
+#   (robots up to 0.7 m wide).
+id: wh_nav_bas_013
+pack: warehouse_nav_v1
+seed: 113
+
+layout:
+  archetype: mixed_flow
+  aisle_width_m: 2.7
+  shelf_height_m: 5.0
+  num_aisles: 2
+  surface: metal_grate
+  forbidden_zones:
+    - {x_min: -8.45, x_max: -7.2, y_min: -16.4, y_max: 7.4, label: pedestrian_walkway}
+
+actors:
+  robot:
+    start: {x: -11.15, y: -13.95, yaw: 1.5708}
+    goal:  {x: -11.15, y: 4.95, yaw: 1.5708}
+
+constraints:
+  max_runtime_s: 240
+
+gates:
+  collisions: {max: 0}
+  forbidden_zone_entry: {max: 0}
+  goal_reached: true
+
+tags: [basic, zone_compliance, walkway]

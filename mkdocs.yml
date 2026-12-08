@@ -1,0 +1,121 @@
+site_name: SimSentry
+site_url: https://simsentry.io/docs/
+site_description: >-
+  Warehouse navigation verification pack for ROS 2 Nav2: simulated scenarios,
+  hard pass/fail gates, JUnit reports, and a one-command replay for every failure.
+repo_url: https://github.com/simsentry/simsentry
+repo_name: simsentry/simsentry
+edit_uri: ""
+docs_dir: docs
+exclude_docs: requirements.txt
+
+theme:
+  name: material
+  custom_dir: overrides
+  font: false
+  logo: assets/logo.svg
+  favicon: assets/favicon.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to light mode
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-4
+        name: Switch to dark mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - toc.follow
+    - search.highlight
+    - content.code.copy
+
+extra_css:
+  - stylesheets/extra.css
+
+copyright: >-
+  <span class="ss-footer">
+  <span class="ss-footer__brand">&copy; 2026 SimSentry</span>
+  <a href="/impressum.html">Impressum</a>
+  <a href="/privacy.html">Privacy (Datenschutzerklärung)</a>
+  <a href="/license.html">License Terms</a>
+  <a href="/refund.html">Refund Policy</a>
+  <a href="mailto:support@simsentry.io">support@simsentry.io</a>
+  </span>
+
+extra:
+  homepage: /
+  generator: false
+  analytics:
+    provider: custom
+
+nav:
+  - Overview: README.md
+  - Set up:
+      - Install: install.md
+      - Your license: license.md
+      - Isaac Sim host (Pro): isaac-host.md
+  - Run:
+      - First run: first-run.md
+      - Run options: run-options.md
+      - CI: ci.md
+  - Results:
+      - Reading a result: results.md
+      - Evidence reports (Pro): evidence-reports.md
+      - Rosbag metrics (Pro): rosbag-metrics.md
+  - Scenarios:
+      - Seeds and gates: seeds-and-gates.md
+      - Seed catalog: seed-catalog.md
+      - Moving people and vehicles (Pro): dynamic-actors.md
+      - Writing your own seeds: own-seeds.md
+      - Writing seeds with actors (Pro): actor-seeds.md
+      - Scenario generator (Pro): scenario-generator.md
+      - Where the numbers come from: technical-basis.md
+  - Robots:
+      - Your own robot: robot.md
+      - Your own robot on Isaac Sim (Pro): robot-isaac.md
+  - Requirements and limits:
+      - Requirements: requirements.md
+      - Host and network: host-and-network.md
+      - Versions and upgrades: versions.md
+      - What a verdict shows: verdict-scope.md
+  - Reference:
+      - Troubleshooting: troubleshooting.md
+      - Command line: reference/cli.md
+      - simsentry.yaml: reference/configuration.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.blocks.tab:
+      alternate_style: true
+  - pymdownx.snippets:
+      base_path: !relative $config_dir
+      check_paths: true
+  - mkdocs-click
+
+plugins:
+  - search
+
+validation:
+  omitted_files: warn
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn

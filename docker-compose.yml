@@ -1,0 +1,61 @@
+services:
+  simsentry-dev:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: simsentry:dev
+    container_name: simsentry-dev
+    # A Gazebo worker's Fast DDS processes take up to 14 MiB of /dev/shm, and Docker's default is 64 MiB.
+    shm_size: 512m
+    # Mount your local code into the container
+    volumes:
+      - ./src:/workspace/src
+      - ./ci:/workspace/ci
+      - ./docs:/workspace/docs
+      - ./docker:/workspace/docker
+      - ./tools:/workspace/tools
+      - ./output:/workspace/output
+      # Persist colcon build artifacts
+      - simsentry-build:/workspace/build
+      - simsentry-install:/workspace/install
+      - simsentry-log:/workspace/log
+    environment:
+      - ROS_DOMAIN_ID=42
+      - DISPLAY=:99
+    # Keep container running for interactive use
+    stdin_open: true
+    tty: true
+    # For headless Gazebo
+    command: bash
+
+  # Optional: VNC server for visual debugging
+  simsentry-vnc:
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: simsentry:dev
+    container_name: simsentry-vnc
+    volumes:
+      - ./src:/workspace/src
+    environment:
+      - ROS_DOMAIN_ID=42
+      - DISPLAY=:99
+    ports:
+      - "127.0.0.1:5900:5900"
+    command: >
+      bash -c "
+        Xvfb :99 -screen 0 1280x720x24 &
+        sleep 1
+        fluxbox &
+        x11vnc -display :99 -forever -nopw &
+        sleep infinity
+      "
+    profiles:
+      - gui
+
+volumes:
+  simsentry-build:
+  simsentry-install:
+  simsentry-log:

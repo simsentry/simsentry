@@ -1,0 +1,42 @@
+# Intent: The robot sees a lying-person test piece at the center of its path on dusty concrete and
+#   passes it without contact or a clearance breach.
+# Family: static_obstacle
+# Derived from:
+#   - B56.5/EN 1525 horizontal test piece, as a documented 0.6 x 0.2 x 0.2 box proxy
+#   - B56.5 center-of-path placement at stopping distance
+#   - R15.08 surface-conditioned stopping narrative, on reduced-friction dust
+# Passability: the bypass gaps on both sides of the piece are 1.5 m wide, inside the 3.6 m corridor
+#   (robots up to 0.7 m wide).
+# Clearance floor: 0.15 m, the authored value. The three reference robots ran this seed 130 times
+#   across both engines. The lowest reading was 0.363 m, from the burger in 26 runs on Isaac Sim.
+#   The waffle also ran this seed 100 times on Gazebo with the costmaps' stock 0.22 m robot radius.
+#   In one of those runs it took another path and measured 0.136 m from its lidar scan. Its global
+#   plan had changed side nine times in front of the piece. The shipped tune runs the same behavior
+#   tree and planner, so that path can still occur.
+id: wh_nav_bas_018
+pack: warehouse_nav_v1
+seed: 118
+
+layout:
+  archetype: wide_industrial
+  aisle_width_m: 3.6
+  shelf_height_m: 5.0
+  num_aisles: 3
+  surface: dusty_concrete
+  obstacles:
+    - {shape: box, x: -4.4333, y: -4.5, yaw: 1.5708, size_x: 0.6, size_y: 0.2, size_z: 0.2, label: lying_person}
+
+actors:
+  robot:
+    start: {x: -18.0, y: -4.5, yaw: 0.0}
+    goal:  {x: 18.0, y: -4.5, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 420
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.15}
+  goal_reached: true
+
+tags: [basic, static_obstacle, lying_person]

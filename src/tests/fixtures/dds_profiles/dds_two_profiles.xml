@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <profiles>
+    <participant profile_name="first_default" is_default_profile="true">
+      <rtps>
+        <name>first_default</name>
+      </rtps>
+    </participant>
+  </profiles>
+  <profiles>
+    <participant profile_name="second_default" is_default_profile="true">
+      <rtps>
+        <name>second_default</name>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

@@ -1,0 +1,35 @@
+# Intent: The robot routes around a restricted transfer-aisle segment marked as a keepout zone and
+#   never enters it.
+# Family: zone_compliance
+# Derived from:
+#   - ISO 3691-4 Annex A restricted-zone vocabulary
+#   Nav2 plans the avoidance through its keepout costmap filter.
+# Passability: the detour through the west transfer aisle and an adjacent aisle keeps a free width
+#   of 1.7 m (robots up to 0.7 m wide).
+id: wh_nav_bas_010
+pack: warehouse_nav_v1
+seed: 110
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.7
+  shelf_height_m: 5.0
+  num_aisles: 6
+  surface: tiles
+  forbidden_zones:
+    - {x_min: 2.7, x_max: 6.7, y_min: -1.25, y_max: 1.25, label: restricted_transfer_segment}
+
+actors:
+  robot:
+    start: {x: -9.4, y: -2.1, yaw: 0.0}
+    goal:  {x: 9.4, y: 2.1, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 240
+
+gates:
+  collisions: {max: 0}
+  forbidden_zone_entry: {max: 0}
+  goal_reached: true
+
+tags: [basic, zone_compliance, keepout]

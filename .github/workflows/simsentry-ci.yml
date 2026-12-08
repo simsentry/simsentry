@@ -1,0 +1,459 @@
+# SimSentry: PR Gate Workflow
+#
+# The SimSentry repository's own CI. To gate a project of your own, copy
+# ci/github-action-template.yml instead (https://simsentry.io/docs/ci/).
+#
+# Runs warehouse navigation scenarios headlessly on every pull request and
+# fails the job when one of them fails. The workflow validates the
+# scenario seeds first, so a schema error fails fast, then launches the full
+# Gazebo + Nav2 simulation suite. Results are published as a JUnit PR check,
+# so reviewers see pass/fail verdicts in the GitHub UI.
+#
+# Prerequisites:
+#   1. The CI Docker image must be built and pushed to GHCR. Run the
+#      "Build CI Image" workflow (build-ci-image.yml) at least once, or
+#      push a change to docker/Dockerfile.ci on main.
+#   2. SUITE_PATH below names the suite the validate and simulate jobs run:
+#      the built-in starter suite.
+#   3. The validate and simulate jobs install SimSentry editable from this
+#      repository's src/.
+#
+# Changing what runs:
+#   - To run only a subset of scenarios, add --tags to the simulate job's
+#     simsentry run, for example --tags narrow,zone_compliance.
+#   - To run another suite, change SUITE_PATH below.
+#   - To give a slower runner more time, raise timeout-minutes on the
+#     simulate job.
+#   - --format sets the report format. The free package writes junit, and
+#     json and all need simsentry-pro, which this workflow does not install.
+#     Every format writes the JUnit report the PR check reads, and the
+#     markdown summary.md beside it.
+#
+# Viewing results:
+#   - The workflow posts one summary comment on the PR and updates it in
+#     place on every run: headline verdict, a table of failed gates with
+#     their measured values, and replay commands. The same summary is added
+#     to the workflow run's Summary page.
+#   - Open the PR → "Checks" tab → "SimSentry Scenario Results" for a
+#     per-scenario pass/fail breakdown with gate details.
+#   - Download the "replay-bundles" artifact to replay any failure locally.
+#     Unzipped, each seed id is a folder at the archive root:
+#       simsentry replay --bundle ./<seed_id>
+
+name: SimSentry CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:  # Manual trigger for debugging
+    inputs:
+      image:
+        description: "Image to run on, for example ghcr.io/simsentry/simsentry@sha256:<digest> (empty = the :ci tag)"
+        required: false
+        default: ""
+
+# Cancel in-flight runs for the same PR when a new commit is pushed, so CI
+# minutes go to the newest commit.
+concurrency:
+  group: simsentry-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+# --- Configuration ---
+# The image, the suite and the report paths the jobs below use.
+env:
+  CI_IMAGE: ${{ case(inputs.image != '', inputs.image, 'ghcr.io/simsentry/simsentry:ci') }}
+  SUITE_PATH: starter                      # The built-in starter suite, or a seed directory
+  REPORT_DIR: ./output                     # Where the JUnit report and the replay bundles are written
+  JUNIT_FILE: ./output/simsentry_results.xml
+
+jobs:
+  # Fast lint and format check. No Docker image needed. Ruff is pinned
+  # because its formatting output can change between versions.
+  lint:
+    name: Lint and format check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install ruff
+        run: pip install ruff==0.15.20
+
+      - name: Check formatting
+        run: ruff format --check src tools
+
+      - name: Lint
+        run: ruff check src tools
+
+  # --- Job 1: validate ---
+  # Schema and SDF generation check. It catches broken YAML, schema
+  # violations and SDF generation failures before the simulate job spends
+  # CI minutes on a full Gazebo simulation.
+  validate:
+    name: Validate scenario seeds
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pull the pre-built CI image from GHCR.
+      - name: Pull CI image
+        run: docker pull "$CI_IMAGE"
+
+      # Install SimSentry and run validation inside the container.
+      # --strict also generates the SDF world and the map, which catches
+      # template and geometry errors early.
+      - name: Validate seeds
+        run: |
+          docker run --rm \
+            -v ${{ github.workspace }}:/workspace \
+            -w /workspace \
+            -e ROS_DOMAIN_ID=42 \
+            --entrypoint /docker-entrypoint.sh \
+            "$CI_IMAGE" \
+            bash -c "
+              simsentry-install --build-constraint /opt/simsentry/constraints.txt -e /workspace/src &&
+              simsentry validate \
+                --suite ${{ env.SUITE_PATH }} \
+                --suite limits \
+                --strict
+            "
+
+  # --- Job 2: simulate ---
+  # Full Gazebo + Nav2 scenario execution. Runs every scenario seed through
+  # the 18-phase SimSentry pipeline:
+  #   load → generate world → start Gazebo → spawn robot → Nav2 → goal → gates
+  #
+  # Any non-zero exit fails the job. Exit 1 also covers a stop before the
+  # first scenario, which leaves no report.
+  #
+  # Timeout: on GitHub's 2-core hosted runner, the starter and limits suites
+  # together take a median 48 min on the TurtleBot3 waffle and 54 min on the
+  # burger (https://simsentry.io/docs/requirements/#runner-size). This job
+  # also runs seed wh_nav_bas_012 twice for the speed-filter check. The
+  # 90-minute limit leaves room for those runs, the image pull and Gazebo
+  # startup.
+  simulate:
+    name: Run scenario suite
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
+      checks: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull CI image
+        run: docker pull "$CI_IMAGE"
+
+      - name: Prepare output directory
+        run: mkdir -p ${{ env.REPORT_DIR }}/replays
+
+      # --- Run the full simulation suite ---
+      # Key flags:
+      #   --suite       A built-in suite name or a seed directory
+      #   --report      Output directory for JUnit XML + replay bundles
+      #   --format      junit, the report the PR check reads
+      #   -v            Verbose logging (useful for debugging CI failures)
+      #
+      # To run only specific scenarios, add:  --tags narrow
+      # To run a single seed file, replace --suite with:
+      #   --seed ./src/simsentry/scenarios/seeds/wh_nav_bas_001.yaml
+      - name: Run SimSentry scenarios
+        run: |
+          docker run --rm \
+            -v ${{ github.workspace }}:/workspace \
+            -w /workspace \
+            -e ROS_DOMAIN_ID=42 \
+            -e DISPLAY=:99 \
+            --entrypoint /docker-entrypoint.sh \
+            "$CI_IMAGE" \
+            bash -c "
+              # Start Xvfb virtual framebuffer for Gazebo's rendering pipeline
+              Xvfb :99 -screen 0 1024x768x24 &
+              sleep 1
+
+              # Install SimSentry from the checked-out source
+              simsentry-install --build-constraint /opt/simsentry/constraints.txt -e /workspace/src
+
+              # Run the full suite. Exit 1 also covers a stop before the first scenario.
+              simsentry run \
+                --suite ${{ env.SUITE_PATH }} \
+                --report ${{ env.REPORT_DIR }} \
+                --format junit \
+                -v
+            "
+
+      # Among other causes, a gate is inconclusive when its source was silent
+      # for more than 20 s of sim time. This step prints each source's longest
+      # gap between samples, to compare with that limit. It checks no limit
+      # itself.
+      - name: Report telemetry coverage
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          SOURCES = ("odom_coverage", "scan_coverage", "contact_coverage")
+          worst = 0.0
+          print(f"{'seed':<20} {'source':<18} {'samples':>8} {'max gap (sim s)':>16}")
+          for path in sorted(Path("output/replays").glob("*/result.json")):
+              metrics = json.loads(path.read_text()).get("metrics") or {}
+              for source in SOURCES:
+                  coverage = metrics.get(source)
+                  if coverage is None:
+                      continue
+                  gap = coverage.get("max_gap_s")
+                  worst = max(worst, gap or 0.0)
+                  shown = "-" if gap is None else f"{gap:.2f}"
+                  print(
+                      f"{path.parent.name:<20} {source:<18} "
+                      f"{coverage.get('samples', 0):>8} {shown:>16}"
+                  )
+          print(f"\nWorst gap across every seed and source: {worst:.2f} sim s")
+          PY
+
+      # --- Negative check: the speed gate must fail the run ---
+      # The built-in "limits" suite contains one seed with a speed limit the
+      # reference robot cannot stay under, because nothing on that robot
+      # caps its speed. The run is expected to exit 1 with a max_speed_mps
+      # failure in the JUnit report. That shows on every pull request that
+      # the speed gate catches a real violation instead of passing it.
+      - name: Verify the speed gate fails the limits suite
+        run: |
+          docker run --rm \
+            -v ${{ github.workspace }}:/workspace \
+            -w /workspace \
+            -e ROS_DOMAIN_ID=42 \
+            -e DISPLAY=:99 \
+            --entrypoint /docker-entrypoint.sh \
+            "$CI_IMAGE" \
+            bash -c "
+              Xvfb :99 -screen 0 1024x768x24 &
+              sleep 1
+
+              simsentry-install --build-constraint /opt/simsentry/constraints.txt -e /workspace/src
+
+              if simsentry run \
+                --suite limits \
+                --report ./output-limits \
+                --format junit \
+                -v; then
+                echo 'ERROR: the limits suite passed. The speed gate should have failed it on a robot that does not cap its own speed. Check the JUnit report in ./output-limits.'
+                exit 1
+              fi
+
+              # Match only the FAILED GATES section of the failure body.
+              # The body also lists passed gates by name, so a grep over the
+              # whole file would pass even if a different gate failed.
+              if ! awk '/FAILED GATES:/,/^$/' ./output-limits/simsentry_results.xml \
+                  | grep -q 'max_speed_mps:'; then
+                echo 'ERROR: the limits suite did not fail on max_speed_mps. Another gate failed, or the run ended in an error. Check the JUnit report in ./output-limits.'
+                exit 1
+              fi
+            "
+
+      # Uploaded so an unexpected verdict in the step above can be inspected
+      # after the run.
+      - name: Upload limits suite output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simsentry-limits-output
+          path: ./output-limits/
+          if-no-files-found: ignore    # Absent when the run stops before the limits step
+          retention-days: 14
+
+      # --- Speed filter enforcement ---
+      # Unit tests cover the generated mask, the injected parameters and the
+      # filter servers. None of them prove that the controller obeys the
+      # speed limit Nav2 publishes, so that is checked end to end here.
+      #
+      # Seed bas_012 runs twice with a config that lowers its crossing zone
+      # to 0.15 m/s. That is below the TurtleBot3's 0.26 m/s top speed, so
+      # the robot can exceed it. With the filter on, the run must pass and
+      # the gate must report a measured peak inside the zone within the limit
+      # and its 0.02 m/s tolerance. The peak matters, because a run that never
+      # enters the zone also passes, reporting "not entered". With the filter
+      # off, the same seed must fail on speed_zone_violation.
+      #
+      # A passing test case has no failure body in the JUnit report, so
+      # the filter-on check reads the replay bundle's result.json instead.
+      - name: Verify the speed filter slows the robot inside a speed zone
+        run: |
+          docker run --rm \
+            -v ${{ github.workspace }}:/workspace \
+            -w /workspace \
+            -e ROS_DOMAIN_ID=42 \
+            -e DISPLAY=:99 \
+            --entrypoint /docker-entrypoint.sh \
+            "$CI_IMAGE" \
+            bash -c "
+              Xvfb :99 -screen 0 1024x768x24 &
+              sleep 1
+
+              simsentry-install --build-constraint /opt/simsentry/constraints.txt -e /workspace/src
+
+              mkdir -p ./output-speed-filter
+              printf '%s\n' \
+                'version: 1' \
+                'robot:' \
+                '  model: turtlebot3_waffle' \
+                'site:' \
+                '  speed_zone_limits_mps:' \
+                '    pedestrian_crossing: 0.15' \
+                'navigation:' \
+                '  speed_filter: true' \
+                > ./output-speed-filter/site_filter_on.yaml
+              printf '%s\n' \
+                'version: 1' \
+                'robot:' \
+                '  model: turtlebot3_waffle' \
+                'site:' \
+                '  speed_zone_limits_mps:' \
+                '    pedestrian_crossing: 0.15' \
+                'navigation:' \
+                '  speed_filter: false' \
+                > ./output-speed-filter/site_filter_off.yaml
+
+              if ! simsentry run \
+                --seed /workspace/src/simsentry/scenarios/seeds/wh_nav_bas_012.yaml \
+                --config ./output-speed-filter/site_filter_on.yaml \
+                --report ./output-speed-filter/filter_on \
+                --format junit \
+                -v; then
+                if grep -q '\"error_kind\": *\"gates_inconclusive\"' ./output-speed-filter/filter_on/replays/wh_nav_bas_012/result.json 2>/dev/null; then
+                  echo 'ERROR: the run with the filter on has a gate with no verdict, so it says nothing about the filter. Check the inconclusive gate and its reason in ./output-speed-filter/filter_on.'
+                else
+                  echo 'ERROR: the run with the filter on did not pass. A gate failed, the run timed out, or it ended in an error. Check speed_zone_violation and the other gates in the JUnit report in ./output-speed-filter/filter_on.'
+                fi
+                exit 1
+              fi
+
+              # A pass on its own does not prove the filter worked, because
+              # a run that never enters the zone passes too. Check the
+              # measured peak instead.
+              if ! grep -q 'PASS: 0 over-limit events; zone 0 (pedestrian_crossing) peak 0\.[0-9]* m/s, within the 0.15 m/s limit' \
+                  ./output-speed-filter/filter_on/replays/wh_nav_bas_012/result.json; then
+                echo 'ERROR: the run with the filter on passed, but speed_zone_violation does not report a zone peak within the 0.15 m/s limit and its 0.02 m/s tolerance. The robot may never have entered the zone, or it exceeded that for less than 0.20 s at a time. Check the result.json in ./output-speed-filter/filter_on/replays/wh_nav_bas_012.'
+                exit 1
+              fi
+
+              if simsentry run \
+                --seed /workspace/src/simsentry/scenarios/seeds/wh_nav_bas_012.yaml \
+                --config ./output-speed-filter/site_filter_off.yaml \
+                --report ./output-speed-filter/filter_off \
+                --format junit \
+                -v; then
+                echo 'ERROR: the run with the filter off passed. With no speed filter the robot should have exceeded the 0.15 m/s zone limit, and speed_zone_violation should have failed it. Check the result.json in ./output-speed-filter/filter_off/replays/wh_nav_bas_012.'
+                exit 1
+              fi
+
+              if ! awk '/FAILED GATES:/,/^$/' ./output-speed-filter/filter_off/simsentry_results.xml \
+                  | grep -q 'speed_zone_violation:'; then
+                echo 'ERROR: the run with the filter off did not fail on speed_zone_violation. Another gate failed, or the run ended in an error. Check the JUnit report in ./output-speed-filter/filter_off.'
+                exit 1
+              fi
+            "
+
+      - name: Upload speed filter verification output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simsentry-speed-filter-output
+          path: ./output-speed-filter/
+          if-no-files-found: ignore    # Absent when the run stops before this step
+          retention-days: 14
+
+      # Runs even on failure so partial results stay inspectable.
+      - name: Upload JUnit XML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simsentry-junit-xml
+          path: ${{ env.JUNIT_FILE }}
+          if-no-files-found: warn
+          retention-days: 30
+
+      # --- Publish the run summary ---
+      # summary.md is the markdown version of the JUnit report: headline
+      # verdict, a table of failed gates with their measured values, and
+      # one-command replay hints. It goes to the workflow run's Summary page
+      # and to a single PR comment that is updated in place on every run.
+      - name: Add run summary to the workflow summary page
+        id: run_summary
+        if: always()
+        run: |
+          if [ -f "${{ env.REPORT_DIR }}/summary.md" ]; then
+            cat "${{ env.REPORT_DIR }}/summary.md" >> "$GITHUB_STEP_SUMMARY"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Post run summary as PR comment
+        if: always() && steps.run_summary.outputs.exists == 'true' && github.event_name == 'pull_request'
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          path: ${{ env.REPORT_DIR }}/summary.md
+
+      # --- Publish results to the PR ---
+      # Creates a "SimSentry Scenario Results" check in the PR's Checks tab
+      # with each scenario's verdict and time, and the gate details of each
+      # scenario that did not pass. Comment mode and the job summary stay
+      # off, because the steps above already post the only PR comment and
+      # write summary.md to the run's Summary page.
+      - name: Publish test results to PR
+        if: always()
+        uses: EnricoMi/publish-unit-test-result-action@v2
+        with:
+          files: ${{ env.JUNIT_FILE }}
+          check_name: SimSentry Scenario Results
+          comment_mode: "off"
+          job_summary: "false"
+
+      # --- Upload replay bundles ---
+      # An engineer can download a bundle and replay the failure locally:
+      #   1. Download the "replay-bundles" artifact from the Actions run
+      #   2. Unzip it (each seed id is a folder at its root)
+      #   3. Run: simsentry replay --bundle ./<seed_id>
+      #
+      # A replay bundle contains the seed, the generated world, the recorded
+      # streams and every verdict. A replay is a fresh run of the seed, so its
+      # verdicts can differ from the first run's.
+      - name: Upload replay bundles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: replay-bundles
+          path: ${{ env.REPORT_DIR }}/replays/
+          if-no-files-found: ignore    # Empty when no scenario ran
+          retention-days: 14           # Replay bundles are large, so keep them a shorter time

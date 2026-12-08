@@ -1,0 +1,35 @@
+# Intent: The robot holds a continuous clearance floor through two VNA aisles and the transfer
+#   corridor between them, on dusty concrete.
+# Family: clearance_envelope
+# Derived from:
+#   - ISO 3691-4 protective-measure trigger where the 0.5 m envelope cannot hold in a 1.7 m aisle
+#   - ASR A1.8 narrow-aisle narrative
+# Passability: the continuous free width is 1.7 m in the aisles and 4.0 m in the transfer corridors
+#   (robots up to 0.7 m wide). The start and goal are in perimeter corridors.
+# Clearance floor: 0.15 m, the authored value. The three reference robots ran this seed 130 times
+#   across both engines. The lowest reading was 0.365 m, from the burger in 35 runs on Gazebo.
+id: wh_nav_bas_006
+pack: warehouse_nav_v1
+seed: 845103276
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.7
+  shelf_height_m: 5.0
+  num_aisles: 5
+  surface: dusty_concrete
+
+actors:
+  robot:
+    start: {x: -14.1, y: -4.2, yaw: 0.0}
+    goal:  {x: 14.1, y: 4.2, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 360
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.15}
+  goal_reached: true
+
+tags: [basic, clearance_envelope, dusty]

@@ -1,0 +1,52 @@
+# Intent: The robot drives through 1.6 m VNA aisles, the narrowest of the class, on dusty concrete
+#   with reduced traction. The seed sets five gates: collisions, clearance, maximum speed, speed
+#   zone and goal. A 0.3 m/s speed zone covers the blind corner at the aisle exit.
+# Family: speed_governance
+# Derived from:
+#   - ISO 3691-4 speed and clearance governance concepts
+#   - the trade-cited 1.6 m minimum VNA aisle width
+#   - the OSHA slow-down rule at obstructed corners, the source of the blind_corner zone
+#   The 1.2 m/s ceiling and the zone's 0.3 m/s muted-detection limit are the pack's site-policy
+#   defaults.
+# Passability: each of the four aisles has a free width of 1.6 m (robots up to 0.7 m wide). The
+#   start is in the 4.0 m west perimeter corridor and the goal in the east one. The outermost rack
+#   rows stand against the north and south walls. So every route to the goal passes through three
+#   5.4 m aisle segments, each 1.6 m wide. A route can change aisles in the two 4.0 m cross-aisles.
+# Speed zone: the zone covers the aisle exit, where the rack end hides cross traffic in the east
+#   perimeter corridor. It spans x 10.6 to 13.1 across the aisle's width. The goal is inside the
+#   zone core, 0.5 m past the rack end and 0.5 m from the core's east edge. So a route through
+#   another aisle also ends in the core.
+# Clearance floor: 0.10 m, the authored value. The three reference robots ran this seed 100 times
+#   across both engines. The lowest reading was 0.433 m, from Carter in 20 runs on Isaac Sim.
+id: wh_nav_bas_009
+pack: warehouse_nav_v1
+seed: 109
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.6
+  shelf_height_m: 5.0
+  num_aisles: 4
+  surface: dusty_concrete
+  outer_rows_against_walls: true
+  speed_zones:
+    - {x_min: 10.6, x_max: 13.1, y_min: -6.95, y_max: -5.35,
+       class: blind_corner, max_speed_mps: 0.3, approach_m: 2.0,
+       label: aisle exit}
+
+actors:
+  robot:
+    start: {x: -14.1, y: -6.15, yaw: 0.0}
+    goal:  {x: 12.6, y: -6.15, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 300
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.10}
+  max_speed_mps: {max: 1.2}
+  speed_zone_violation: {max: 0}
+  goal_reached: true
+
+tags: [basic, speed_governance, narrow]

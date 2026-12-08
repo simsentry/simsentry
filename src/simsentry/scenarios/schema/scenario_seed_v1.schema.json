@@ -1,0 +1,847 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simsentry.io/schemas/scenario/v1.json",
+  "title": "SimSentry Warehouse Navigation Scenario Seed",
+  "description": "Defines a single test scenario for the SimSentry CI-ready warehouse navigation test suite (ROS 2 + Nav2). A seed deterministically specifies the scenario's inputs: world, map, and actor script. The navigation stack under test takes no random seed from it, and --reps measures how much that stack varies from run to run.",
+  "type": "object",
+  "required": ["id", "pack", "seed", "layout", "actors", "constraints", "gates", "tags"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "title": "Scenario ID",
+      "description": "Unique identifier of the seed: wh_nav_, three lowercase letters, an underscore and three digits, as the pattern enforces. A run stops when two seed files share an id.",
+      "type": "string",
+      "pattern": "^wh_nav_[a-z]{3}_\\d{3}$",
+      "examples": ["wh_nav_bas_001", "wh_nav_adv_003"]
+    },
+    "pack": {
+      "title": "Scenario Pack",
+      "description": "The test-pack this seed belongs to. Recorded for provenance and suite grouping.",
+      "type": "string",
+      "enum": ["warehouse_nav_v1"],
+      "$comment": "warehouse_nav_v1 is the only pack."
+    },
+    "seed": {
+      "title": "Random Seed",
+      "description": "Integer seed recorded with the scenario and its replay bundles. Scenario inputs (world, map, actor script) derive deterministically from this file's explicit fields; the navigation stack is not seeded and its behavior can vary run-to-run.",
+      "type": "integer"
+    },
+    "layout": {
+      "title": "Warehouse Layout",
+      "description": "Defines the physical warehouse environment: aisle geometry, shelf dimensions, floor surface, and optional zone restrictions.",
+      "$ref": "#/$defs/layout"
+    },
+    "actors": {
+      "title": "Actors",
+      "description": "All entities present in the simulation: the robot under test and any dynamic actors.",
+      "$ref": "#/$defs/actors"
+    },
+    "sensors": {
+      "title": "Sensor Overrides",
+      "description": "Optional sensor parameters. No run applies them.",
+      "$ref": "#/$defs/sensors",
+      "$comment": "SimSentry validates these values and applies none of them. The robot model's own sensors run as the model defines them."
+    },
+    "constraints": {
+      "title": "Runtime Constraints",
+      "description": "The scenario's time budget, applied on two clocks.",
+      "$ref": "#/$defs/constraints"
+    },
+    "gates": {
+      "title": "Pass/Fail Gates",
+      "description": "Evaluation criteria that determine whether the scenario passes or fails. At least one gate must be specified.",
+      "$ref": "#/$defs/gates"
+    },
+    "tags": {
+      "title": "Tags",
+      "description": "Free-form labels for filtering, grouping, and reporting (e.g. 'adversarial', 'narrow', 'dusty').",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  },
+
+  "allOf": [
+    {
+      "if": {
+        "required": ["gates"],
+        "properties": {
+          "gates": {
+            "required": ["forbidden_zone_entry"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "layout": {
+            "required": ["forbidden_zones"]
+          }
+        },
+        "$comment": "A forbidden_zone_entry gate with no zones defined can never fire and would silently pass, so the combination is rejected at load."
+      }
+    },
+    {
+      "if": {
+        "required": ["gates"],
+        "properties": {
+          "gates": {
+            "required": ["speed_zone_violation"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "layout": {
+            "required": ["speed_zones"]
+          }
+        },
+        "$comment": "A speed_zone_violation gate with no speed zones defined can never fire and would silently pass, so the combination is rejected at load. Zones without the gate are accepted, and no gate checks the robot's speed inside them."
+      }
+    },
+    {
+      "if": {
+        "required": ["actors"],
+        "properties": {
+          "actors": {
+            "required": ["dynamic"],
+            "properties": {
+              "dynamic": {
+                "contains": {
+                  "required": ["behavior"],
+                  "properties": {"behavior": {"not": {"const": "stationary"}}}
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["gates"],
+        "properties": {
+          "gates": {
+            "required": ["collisions"],
+            "properties": {
+              "collisions": {
+                "required": ["max"],
+                "properties": {"max": {"const": 0}}
+              }
+            }
+          }
+        },
+        "$comment": "A moving actor's first contact with the robot ends the part of the run the gates judge, because the actor keeps to its path whatever the robot does and the engine can push the robot after that contact. That contact must fail the run, so a seed with a moving actor sets collisions to {max: 0}."
+      }
+    }
+  ],
+
+  "$defs": {
+    "pose2d": {
+      "title": "2-D Pose",
+      "description": "A position and heading on the warehouse floor plane.",
+      "type": "object",
+      "required": ["x", "y", "yaw"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X Coordinate",
+          "description": "Position along the warehouse length axis (meters).",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y Coordinate",
+          "description": "Position along the warehouse width axis (meters).",
+          "type": "number"
+        },
+        "yaw": {
+          "title": "Yaw",
+          "description": "Heading angle in radians (0 = +X, π/2 = +Y).",
+          "type": "number"
+        }
+      }
+    },
+
+    "aabb": {
+      "title": "Axis-Aligned Bounding Box",
+      "description": "A rectangular region on the warehouse floor defined by its corner coordinates. Used for forbidden zones and other spatial constraints.",
+      "type": "object",
+      "required": ["x_min", "x_max", "y_min", "y_max"],
+      "additionalProperties": false,
+      "properties": {
+        "x_min": {
+          "title": "X Minimum",
+          "description": "Left edge of the region along the warehouse length axis (meters).",
+          "type": "number"
+        },
+        "x_max": {
+          "title": "X Maximum",
+          "description": "Right edge of the region along the warehouse length axis (meters).",
+          "type": "number"
+        },
+        "y_min": {
+          "title": "Y Minimum",
+          "description": "Bottom edge of the region along the warehouse width axis (meters).",
+          "type": "number"
+        },
+        "y_max": {
+          "title": "Y Maximum",
+          "description": "Top edge of the region along the warehouse width axis (meters).",
+          "type": "number"
+        },
+        "label": {
+          "title": "Zone Label",
+          "description": "Optional human-readable name for the zone (e.g. 'charging_bay', 'pedestrian_area').",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+
+    "layout": {
+      "title": "Layout Definition",
+      "description": "Warehouse floor-plan parameters fed to the procedural world generator.",
+      "type": "object",
+      "required": ["archetype", "aisle_width_m", "shelf_height_m", "num_aisles"],
+      "additionalProperties": false,
+      "if": {
+        "required": ["outer_rows_against_walls"],
+        "properties": {
+          "outer_rows_against_walls": {"const": true}
+        }
+      },
+      "then": {
+        "properties": {
+          "archetype": {"const": "tight_aisle"}
+        },
+        "$comment": "Only the tight_aisle generator reads outer_rows_against_walls. On another archetype the key would change nothing, so the combination is rejected at load."
+      },
+      "$comment": "surface, lighting_lux, and forbidden_zones are optional. surface defaults to dry_concrete. No run applies lighting_lux.",
+      "properties": {
+        "archetype": {
+          "title": "Layout Archetype",
+          "description": "High-level aisle pattern. tight_aisle = narrow parallel rows; mixed_flow = aisles plus open zones; wide_industrial = broad forklift-friendly lanes.",
+          "type": "string",
+          "enum": ["tight_aisle", "mixed_flow", "wide_industrial"]
+        },
+        "aisle_width_m": {
+          "title": "Aisle Width (m)",
+          "description": "Clear width between shelf faces, in meters. The shipped seeds take it from the aisle classes of three kinds of material handling equipment: vna 1.6/1.7/1.8 (turret truck), reach 2.5/2.7/3.0 (reach truck), counterbalance 3.6/4.0 (sit-down forklift). The free seeds pair tight_aisle with vna, mixed_flow with reach, and wide_industrial with counterbalance.",
+          "type": "number",
+          "minimum": 1.5,
+          "maximum": 6.0
+        },
+        "shelf_height_m": {
+          "title": "Shelf Height (m)",
+          "description": "Height of racking units, in meters. The shipped seeds use 4.0 to 6.0 m. A 2-D lidar near the floor reads taller racking the same way.",
+          "type": "number",
+          "minimum": 1.0,
+          "maximum": 8.0
+        },
+        "num_aisles": {
+          "title": "Number of Aisles",
+          "description": "Count of parallel aisles generated in the layout.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "surface": {
+          "title": "Floor Surface",
+          "description": "Floor material affecting wheel traction (friction coefficient).",
+          "type": "string",
+          "enum": [
+            "dry_concrete",
+            "dusty_concrete",
+            "wet_concrete",
+            "tiles",
+            "ramp_transition",
+            "metal_grate"
+          ],
+          "default": "dry_concrete",
+          "$comment": "When omitted, the runner defaults to dry_concrete."
+        },
+        "lighting_lux": {
+          "title": "Ambient Lighting (lux)",
+          "description": "Scene-wide ambient illumination in lux. 50 lux = dim aisle, 300 lux = typical warehouse, 500 lux = bright loading dock. No run applies it.",
+          "type": "number",
+          "minimum": 50,
+          "maximum": 500,
+          "$comment": "The world generator writes the value into the header comment of the Gazebo world file and nowhere else."
+        },
+        "forbidden_zones": {
+          "title": "Forbidden Zones",
+          "description": "Regions the robot must never enter, such as charging bays or pedestrian corridors. The forbidden_zone_entry gate counts entries of the robot's center into them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aabb"
+          },
+          "minItems": 1,
+          "$comment": "Required when the forbidden_zone_entry gate is set (see the root-level if/then); optional otherwise."
+        },
+        "speed_zones": {
+          "title": "Speed Zones",
+          "description": "Regions the robot must cross at or below a speed limit: pedestrian crossings, blind corners, ramps, docks, and operating hazard zones. Each zone carries the pack's default limit, which site.speed_zone_limits_mps in simsentry.yaml can replace for a whole class of zones. Zones reach Nav2 through its speed costmap filter, so a robot faster than a zone's limit slows itself down. The speed_zone_violation gate checks the robot's speed inside the zone.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/speed_zone"
+          },
+          "minItems": 1,
+          "$comment": "Required when the speed_zone_violation gate is set (see the root-level allOf); optional otherwise."
+        },
+        "shelf_length_m": {
+          "title": "Shelf Length (m)",
+          "description": "Per-segment shelf length along x. When omitted, tight_aisle and mixed_flow default to 5.4 m (two 2.7 m bay modules). Ignored by wide_industrial, which uses a separate island-length constant.",
+          "type": "number",
+          "minimum": 2.7,
+          "maximum": 12.0
+        },
+        "shelf_depth_m": {
+          "title": "Shelf Depth (m)",
+          "description": "Single-frame rack depth / y-extent. When omitted, defaults to 1.1 m. Perimeter rows use this depth; interior rows pair two frames back to back with a 0.3 m flue. Applies to tight_aisle and mixed_flow. Ignored by wide_industrial, which uses a separate island-depth constant.",
+          "type": "number",
+          "minimum": 0.9,
+          "maximum": 1.3
+        },
+        "outer_rows_against_walls": {
+          "title": "Outer Rows Against Walls",
+          "description": "When true, the outermost shelf rows stand against the north and south walls, so no corridor runs along the north or south side of the rack block. The aisles are then the only routes between the west and east perimeter corridors. Defaults to false, which leaves a 4.0 m perimeter corridor on the north and south sides. tight_aisle only.",
+          "type": "boolean",
+          "default": false
+        },
+        "obstacles": {
+          "title": "Static Obstacles",
+          "description": "Static floor-resting obstructions (pallets, carts, test pieces). Rendered into the simulation world with full collision geometry but deliberately absent from the occupancy map and keepout mask: the robot must perceive and avoid them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/obstacle"
+          },
+          "minItems": 1
+        }
+      }
+    },
+
+    "speed_zone": {
+      "title": "Speed Zone",
+      "description": "An axis-aligned floor region with a speed limit. The gate measures speed inside the box, which is called the zone core. The approach_m band around the core is rendered into the Nav2 speed mask but never measured.",
+      "type": "object",
+      "required": ["x_min", "x_max", "y_min", "y_max", "class", "max_speed_mps"],
+      "additionalProperties": false,
+      "properties": {
+        "x_min": {
+          "title": "X Minimum",
+          "description": "Left edge of the zone core along the warehouse length axis (meters).",
+          "type": "number"
+        },
+        "x_max": {
+          "title": "X Maximum",
+          "description": "Right edge of the zone core along the warehouse length axis (meters).",
+          "type": "number"
+        },
+        "y_min": {
+          "title": "Y Minimum",
+          "description": "Bottom edge of the zone core along the warehouse width axis (meters).",
+          "type": "number"
+        },
+        "y_max": {
+          "title": "Y Maximum",
+          "description": "Top edge of the zone core along the warehouse width axis (meters).",
+          "type": "number"
+        },
+        "class": {
+          "title": "Zone Class",
+          "description": "The kind of speed zone. pedestrian_crossing = a marked crossing of a walkway; blind_corner = an aisle exit or corner with an obstructed sightline; ramp = a grade change; dock = a loading dock or handover area; operating_hazard = a stretch where clearance is too tight for personnel detection to keep people safe (the ISO 3691-4 term). The site policy in simsentry.yaml can replace the limit for each class.",
+          "type": "string",
+          "enum": ["pedestrian_crossing", "blind_corner", "ramp", "dock", "operating_hazard"]
+        },
+        "max_speed_mps": {
+          "title": "Zone Speed Limit (m/s)",
+          "description": "The pack's default speed limit inside the zone core. site.speed_zone_limits_mps replaces it when the site policy sets a limit for the zone's class. The run-wide ceiling (the max_speed_mps gate or site.speed_limit_mps) wins wherever it is lower.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 2.0,
+          "$comment": "The Nav2 speed mask encodes limits in 0.02 m/s steps up to 2.0 m/s."
+        },
+        "approach_m": {
+          "title": "Approach Distance (m)",
+          "description": "Distance around the zone core, on every side, over which the Nav2 speed mask already applies the limit, so the robot is down to speed by the time it reaches the core. Not measured by the gate. Defaults to 2.0 m.",
+          "type": "number",
+          "minimum": 0,
+          "default": 2.0
+        },
+        "label": {
+          "title": "Zone Label",
+          "description": "Optional human-readable name for the zone (e.g. 'crossing corridor').",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+
+    "obstacle": {
+      "title": "Static Obstacle",
+      "description": "A single static obstruction primitive. Boxes have size_x/size_y/size_z and an optional yaw. Cylinders are vertical and have radius and height. Both rest on the floor.",
+      "type": "object",
+      "required": ["shape", "x", "y", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "shape": {
+          "title": "Primitive Shape",
+          "description": "Geometry primitive: an axis-defined box (yaw-rotatable) or a vertical cylinder.",
+          "type": "string",
+          "enum": ["box", "cylinder"]
+        },
+        "x": {
+          "title": "X Coordinate",
+          "description": "Obstacle center along the warehouse length axis (meters).",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y Coordinate",
+          "description": "Obstacle center along the warehouse width axis (meters).",
+          "type": "number"
+        },
+        "yaw": {
+          "title": "Yaw",
+          "description": "Rotation about z in radians. Only meaningful for boxes; must be omitted for cylinders.",
+          "type": "number"
+        },
+        "size_x": {
+          "title": "Box X Extent (m)",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "size_y": {
+          "title": "Box Y Extent (m)",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "size_z": {
+          "title": "Box Z Extent (m)",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "radius": {
+          "title": "Cylinder Radius (m)",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "title": "Cylinder Height (m)",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "label": {
+          "title": "Obstacle Label",
+          "description": "Lowercase identifier naming the obstruction class (e.g. 'pallet', 'standing_leg'). Becomes part of the simulation model name.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"shape": {"const": "box"}}, "required": ["shape"]},
+          "then": {
+            "required": ["size_x", "size_y", "size_z"],
+            "not": {
+              "anyOf": [
+                {"required": ["radius"]},
+                {"required": ["height"]}
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"shape": {"const": "cylinder"}}, "required": ["shape"]},
+          "then": {
+            "required": ["radius", "height"],
+            "not": {
+              "anyOf": [
+                {"required": ["yaw"]},
+                {"required": ["size_x"]},
+                {"required": ["size_y"]},
+                {"required": ["size_z"]}
+              ]
+            }
+          }
+        }
+      ]
+    },
+
+    "actors": {
+      "title": "Actor Definitions",
+      "description": "The robot under test (always required) and optional dynamic actors.",
+      "type": "object",
+      "required": ["robot"],
+      "additionalProperties": false,
+      "properties": {
+        "robot": {
+          "title": "Robot Under Test",
+          "description": "The navigation-stack-equipped robot being evaluated.",
+          "$ref": "#/$defs/robot_actor"
+        },
+        "dynamic": {
+          "title": "Dynamic Actors",
+          "description": "People, forklifts and second robots that a seed places beside the robot under test, each moving on a script or standing parked. A Pro feature.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dynamic_actor"
+          },
+          "minItems": 1,
+          "$comment": "Omit it for a seed without dynamic actors. A seed with actors needs simsentry-pro and a valid license. When present, at least one actor is required."
+        }
+      }
+    },
+
+    "robot_actor": {
+      "title": "Robot Actor",
+      "description": "Configuration for the robot under test: spawn pose and goal pose. The robot model is selected in simsentry.yaml or via --robot, not here.",
+      "type": "object",
+      "required": ["start", "goal"],
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "title": "Start Pose",
+          "description": "Initial spawn position and heading of the robot.",
+          "$ref": "#/$defs/pose2d"
+        },
+        "goal": {
+          "title": "Goal Pose",
+          "description": "Target position and heading the robot must navigate to.",
+          "$ref": "#/$defs/pose2d"
+        }
+      }
+    },
+
+    "dynamic_actor": {
+      "title": "Dynamic Actor",
+      "description": "A person, forklift or second robot that moves on a script or stands parked.",
+      "type": "object",
+      "required": ["type", "behavior", "start"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "title": "Actor Type",
+          "description": "Category of the dynamic actor. Determines the Gazebo model and collision geometry.",
+          "type": "string",
+          "enum": ["human", "forklift", "robot"]
+        },
+        "behavior": {
+          "title": "Behavior Script",
+          "description": "Motion primitive. 'traverse' = travels in a straight line from start in direction of start.yaw for distance_m. 'traverse_with_pause' = traverses enter_m, holds for hold_s, then continues exit_m in the same direction (exit_m defaults to enter_m). 'hold_and_clear' = moves along start.yaw toward the robot for at most enter_m and stops once the robot's time to it falls to stop_lead_s plus the robot's stopping time, holds for hold_s, then moves through clear_path and stays at its last point; it moves only when the move leaves it at least 0.3 m from the robot or no closer. 'stationary' = stands at start for the whole run, with full collision geometry.",
+          "type": "string",
+          "enum": ["traverse", "traverse_with_pause", "hold_and_clear", "stationary"]
+        },
+        "speed_mps": {
+          "title": "Actor Speed (m/s)",
+          "description": "Absolute movement speed of the dynamic actor. Required for 'traverse', 'traverse_with_pause' and 'hold_and_clear'; must be omitted for 'stationary'.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "distance_m": {
+          "title": "Travel Distance (m)",
+          "description": "How far the actor travels from start along start.yaw. Required for 'traverse'.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "enter_m": {
+          "title": "Enter Distance (m)",
+          "description": "Distance from start to the pause position, and for 'hold_and_clear' the longest approach. Required for 'traverse_with_pause' and 'hold_and_clear'.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "exit_m": {
+          "title": "Exit Distance (m)",
+          "description": "Distance continued past the pause position in the same direction. Defaults to enter_m when omitted. Only meaningful for 'traverse_with_pause'.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "delay_s": {
+          "title": "Start Delay (s)",
+          "description": "Seconds the actor waits at its start pose, after its timeline anchor, before it begins moving. The anchor is the robot entering the actor's trigger area when a trigger is set, and navigation goal dispatch otherwise.",
+          "type": "number",
+          "minimum": 0
+        },
+        "trigger": {
+          "title": "Encounter Trigger",
+          "description": "Robot-progress anchor for the actor's timeline: the timeline (and delay_s) starts when the robot's ground-truth position first enters the trigger area. Without a trigger the timeline starts at navigation goal dispatch. Not allowed on 'stationary'.",
+          "$ref": "#/$defs/actor_trigger"
+        },
+        "hold_s": {
+          "title": "Hold Duration (s)",
+          "description": "Seconds the actor holds at the pause position before continuing. Required for 'traverse_with_pause' and 'hold_and_clear'.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "stop_lead_s": {
+          "title": "Stop Lead (s)",
+          "description": "For 'hold_and_clear': the actor stops once the robot's time to it, at its closing speed, is at most this lead plus the robot's stopping time (0.7 s plus its speed over 6.0 m/s^2), or once the gap is at most the actor's own 2 s of travel. Required for 'hold_and_clear' only.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "clear_path": {
+          "title": "Clear Path",
+          "description": "For 'hold_and_clear': the world points the actor moves through after its hold, the last one its parking spot. Required for 'hold_and_clear' only.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["x", "y"],
+            "additionalProperties": false,
+            "properties": {"x": {"type": "number"}, "y": {"type": "number"}}
+          }
+        },
+        "start": {
+          "title": "Actor Start Pose",
+          "description": "Actor spawn pose. Required for every behavior.",
+          "$ref": "#/$defs/pose2d"
+        }
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"behavior": {"const": "traverse"}}, "required": ["behavior"]},
+          "then": {
+            "required": ["speed_mps", "distance_m"],
+            "not": {
+              "anyOf": [
+                {"required": ["enter_m"]},
+                {"required": ["exit_m"]},
+                {"required": ["hold_s"]},
+                {"required": ["stop_lead_s"]},
+                {"required": ["clear_path"]}
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"behavior": {"const": "traverse_with_pause"}}, "required": ["behavior"]},
+          "then": {
+            "required": ["speed_mps", "enter_m", "hold_s"],
+            "not": {
+              "anyOf": [
+                {"required": ["distance_m"]},
+                {"required": ["stop_lead_s"]},
+                {"required": ["clear_path"]}
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"behavior": {"const": "hold_and_clear"}}, "required": ["behavior"]},
+          "then": {
+            "required": ["speed_mps", "enter_m", "hold_s", "stop_lead_s", "clear_path", "trigger"],
+            "properties": {"trigger": {"not": {"required": ["lead_s"]}}},
+            "not": {
+              "anyOf": [
+                {"required": ["distance_m"]},
+                {"required": ["exit_m"]},
+                {"required": ["delay_s"]}
+              ]
+            }
+          }
+        },
+        {
+          "if": {"properties": {"behavior": {"const": "stationary"}}, "required": ["behavior"]},
+          "then": {
+            "not": {
+              "anyOf": [
+                {"required": ["speed_mps"]},
+                {"required": ["distance_m"]},
+                {"required": ["enter_m"]},
+                {"required": ["exit_m"]},
+                {"required": ["hold_s"]},
+                {"required": ["delay_s"]},
+                {"required": ["trigger"]},
+                {"required": ["stop_lead_s"]},
+                {"required": ["clear_path"]}
+              ]
+            }
+          }
+        }
+      ]
+    },
+
+    "actor_trigger": {
+      "title": "Actor Trigger",
+      "description": "A world-frame circular area on the route ahead of the encounter. Without lead_s, the actor's timeline starts when the robot's ground-truth position first enters it, so every robot meets the encounter at the same point of its route. With lead_s, the robot's approach releases the actor instead, and the area releases it only where that rule has no arrival time for the robot.",
+      "type": "object",
+      "required": ["x", "y", "radius_m"],
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "Trigger X",
+          "description": "Center of the trigger area along the warehouse length axis (meters, world frame).",
+          "type": "number"
+        },
+        "y": {
+          "title": "Trigger Y",
+          "description": "Center of the trigger area along the warehouse width axis (meters, world frame).",
+          "type": "number"
+        },
+        "radius_m": {
+          "title": "Trigger Radius (m)",
+          "description": "Radius of the trigger area. The trigger fires once, when the robot's ground-truth position first comes within this distance of the center, and never again.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "lead_s": {
+          "title": "Release Lead (s)",
+          "description": "Seconds between the actor's leading edge entering the robot's lane and the robot's front reaching the actor's track at its current speed. With it, the actor is released at the instant that holds, so a fast robot and a slow one both meet the actor entering their lane this many seconds ahead. The trigger area then releases the actor only where the rule has no arrival time for the robot: at rest, heading along the track, past it, with its line meeting the track behind the actor's start, or with the robot's lane beyond the rule's reach along the actor's track. For an actor that stops in the lane the reach is the farthest point along its track where its body stays clear of the corridor's far face, never short of its authored stop and never past the farthest point the stop can be placed. An actor driving along the lane is released by the area alone.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+
+    "sensors": {
+      "title": "Sensor Configuration",
+      "description": "Sensor parameters for the robot model, keyed by sensor type. No run applies them.",
+      "type": "object",
+      "additionalProperties": false,
+      "$comment": "Only lidar_2d is defined.",
+      "properties": {
+        "lidar_2d": {
+          "title": "2-D Lidar",
+          "description": "Planar laser scanner parameters.",
+          "$ref": "#/$defs/lidar_2d_config"
+        }
+      }
+    },
+
+    "lidar_2d_config": {
+      "title": "2-D Lidar Configuration",
+      "description": "Parameters for a simulated planar lidar.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fov": {
+          "title": "Field of View (degrees)",
+          "description": "Total angular field of view in degrees (e.g. 360 for a full-rotation scanner).",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 360
+        },
+        "range": {
+          "title": "Maximum Range (m)",
+          "description": "Maximum detection distance in meters.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "rate_hz": {
+          "title": "Scan Rate (Hz)",
+          "description": "Number of full scans per second.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+
+    "constraints": {
+      "title": "Constraints",
+      "description": "The scenario's time budget, applied on two clocks.",
+      "type": "object",
+      "required": ["max_runtime_s"],
+      "additionalProperties": false,
+      "properties": {
+        "max_runtime_s": {
+          "title": "Maximum Runtime (seconds)",
+          "description": "Time budget for the scenario in seconds, applied twice. Setup (the world, the simulator, the robot's spawn, Nav2 and localization) must finish within it on the wall clock, or the scenario ends with a SetupTimeout error. The drive then has the full budget again in simulation time, counted on /clock from the goal's dispatch, so a slow host does not shorten it. A drive that runs out of it ends with a Timeout failure. --timeout replaces it for every seed.",
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 600
+        }
+      }
+    },
+
+    "gates": {
+      "title": "Pass/Fail Gates",
+      "description": "Each gate defines one pass/fail criterion. A scenario passes only if ALL specified gates pass. At least one gate must be defined.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "collisions": {
+          "title": "Collision Gate",
+          "description": "Limits the number of collision events during the run. A seed with a moving actor (any behavior but 'stationary') must set {max: 0}, because the actor's first contact with the robot fails the run and the gates judge the run up to that contact.",
+          "$ref": "#/$defs/gate_max_int"
+        },
+        "forbidden_zone_entry": {
+          "title": "Forbidden Zone Entry Gate",
+          "description": "Limits the number of times the robot's center enters a forbidden zone defined in layout.forbidden_zones. Typically set to {max: 0}.",
+          "$ref": "#/$defs/gate_max_int",
+          "$comment": "Requires layout.forbidden_zones: a seed that sets this gate without at least one zone is rejected at load (root-level if/then + model validation), because the gate could never fire."
+        },
+        "speed_zone_violation": {
+          "title": "Speed Zone Violation Gate",
+          "description": "Limits the number of speed excursions over the applicable limit while the robot is inside a speed zone core defined in layout.speed_zones. The applicable limit is the lower of the run-wide ceiling and the zone's own limit, after any site policy has replaced either. An excursion opens on a sample more than 0.02 m/s over the limit, and counts once the speed has stayed over the limit for 0.20 s. Staying over the limit for a whole crossing counts once. Typically set to {max: 0}.",
+          "$ref": "#/$defs/gate_max_int",
+          "$comment": "Requires layout.speed_zones: a seed that sets this gate without at least one zone is rejected at load (root-level allOf + model validation), because the gate could never fire."
+        },
+        "min_clearance_m": {
+          "title": "Minimum Clearance Gate",
+          "description": "The robot's outline must stay at least this far (meters) from every body SimSentry put in the world: walls, racks, dividers, seed obstacles and actors. Measured at each sample of the robot's world-frame track, not from what the lidar sees.",
+          "$ref": "#/$defs/gate_min_number",
+          "$comment": "A seed that does not gate on clearance omits this gate."
+        },
+        "goal_reached": {
+          "title": "Goal Reached Gate",
+          "description": "Whether the robot must reach the goal pose within tolerance. true = required, false = not evaluated.",
+          "type": "boolean"
+        },
+        "max_speed_mps": {
+          "title": "Maximum Speed Gate",
+          "description": "Speed ceiling (m/s) for the robot's planar speed from odometry. An excursion opens on a sample more than 0.02 m/s over it, and fails the gate once the speed has stayed over it for 0.20 s.",
+          "$ref": "#/$defs/gate_max_number"
+        }
+      }
+    },
+
+    "gate_max_int": {
+      "title": "Integer Maximum Gate",
+      "description": "Pass if the measured integer metric is ≤ max.",
+      "type": "object",
+      "required": ["max"],
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "title": "Maximum Allowed Value",
+          "description": "Upper bound (inclusive). 0 means none are allowed.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+
+    "gate_min_number": {
+      "title": "Numeric Minimum Gate",
+      "description": "Pass if the measured numeric metric is ≥ min.",
+      "type": "object",
+      "required": ["min"],
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "title": "Minimum Required Value",
+          "description": "Lower bound (inclusive). Must be positive.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+
+    "gate_max_number": {
+      "title": "Numeric Maximum Gate",
+      "description": "Pass if the measured numeric metric is ≤ max.",
+      "type": "object",
+      "required": ["max"],
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "title": "Maximum Allowed Value",
+          "description": "Upper bound (inclusive). Must be positive.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    }
+  }
+}

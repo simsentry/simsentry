@@ -1,0 +1,23 @@
+id: wh_nav_bas_001
+pack: warehouse_nav_v1
+seed: 42
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.5
+  shelf_height_m: 2.0
+  num_aisles: 4
+  surface: dry_concrete
+
+actors:
+  robot:
+    start: {x: -3.0, y: -5.0, yaw: 0.0}
+    goal:  {x:  3.0, y: -5.0, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 180
+
+gates:
+  goal_reached: true
+
+tags: [free_tier, custom_robot_test]

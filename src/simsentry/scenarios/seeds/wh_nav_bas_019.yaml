@@ -1,0 +1,40 @@
+# Intent: The robot drives straight across the facility through the limited-clearance passages
+#   between rows of block-storage islands.
+# Family: narrow_passage
+# Derived from:
+#   - ASTM F3244 limited-clearance category
+#   - back-to-back island rows at EN 15620-derived depths
+#   - dry serrated grating at mu 0.6
+# Passability: the continuous free width through the island gaps along the route is 3.47 m (robots
+#   up to 0.7 m wide). The nearest mapped surfaces to the goal are the island-gap corners on both
+#   sides, 3.0 m away. They are corners, not faces directly across from the goal. The goal anchoring
+#   check measures a point distance within its 3.5 m scan range, so it cannot tell the two apart. In
+#   all 130 runs of the three reference robots, the robot reached the goal and ended at most 0.33 m
+#   from it.
+# Clearance floor: 0.10 m, the authored value. The three reference robots ran this seed 130 times
+#   across both engines. The lowest reading was 0.856 m, from the burger in 35 runs on Gazebo.
+id: wh_nav_bas_019
+pack: warehouse_nav_v1
+seed: 119
+
+layout:
+  archetype: wide_industrial
+  aisle_width_m: 4.0
+  shelf_height_m: 5.0
+  num_aisles: 3
+  surface: metal_grate
+
+actors:
+  robot:
+    start: {x: 0.0, y: -17.5, yaw: 1.5708}
+    goal:  {x: 0.0, y: 9.0, yaw: 1.5708}
+
+constraints:
+  max_runtime_s: 300
+
+gates:
+  collisions: {max: 0}
+  min_clearance_m: {min: 0.10}
+  goal_reached: true
+
+tags: [basic, narrow_passage, island_gap]

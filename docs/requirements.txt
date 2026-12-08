@@ -1,0 +1,12 @@
+# Documentation build dependencies (MkDocs). The command line reference imports
+# the simsentry package, so install both from the repository root:
+#
+#     pip install -r docs/requirements.txt -e src
+#
+# Then `mkdocs serve` previews the site and `mkdocs build --strict` renders it.
+mkdocs==1.6.1
+mkdocs-material==9.7.7
+mkdocs-click==0.9.0
+pymdown-extensions==11.0.2
+# mkdocs-click 0.9.0 prints Click 8.3's unset sentinel as an option's default.
+click==8.2.1

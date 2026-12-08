@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <participant profile_name="site_participant" is_default_profile="true">
+    <rtps>
+      <useBuiltinTransports>TRUE</useBuiltinTransports>
+      <allocation>
+        <send_buffers>
+          <dynamic>False</dynamic>
+        </send_buffers>
+      </allocation>
+    </rtps>
+  </participant>
+</profiles>

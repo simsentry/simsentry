@@ -1,0 +1,13 @@
+version: 1
+
+robot:
+  model: custom
+  urdf_path: ./robots/test_diffbot.urdf
+  # sdf_path omitted: triggers URDF→SDF conversion
+
+navigation: {}
+
+engine: gazebo
+headless: true
+report_dir: ./output
+report_format: junit

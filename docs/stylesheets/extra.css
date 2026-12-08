@@ -1,0 +1,104 @@
+/* simsentry.io serves these fonts, so the paths resolve only on the deployed site. A local preview uses the system fonts. */
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/fonts/plex-sans-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/assets/fonts/plex-sans-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/assets/fonts/plex-sans-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/fonts/plex-mono-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/assets/fonts/plex-mono-500.woff2") format("woff2");
+}
+
+.md-grid {
+  max-width: 1440px;
+}
+
+:root {
+  --md-text-font: "IBM Plex Sans";
+  --md-code-font: "IBM Plex Mono";
+  --md-primary-fg-color: #15181b;
+  --md-primary-fg-color--light: #2a2e33;
+  --md-primary-fg-color--dark: #0f1113;
+  --md-primary-bg-color: #f2f4f6;
+  --md-primary-bg-color--light: rgba(242, 244, 246, 0.7);
+  --md-accent-fg-color: #4c8dff;
+  --md-accent-fg-color--transparent: rgba(76, 141, 255, 0.1);
+  --md-accent-bg-color: #f2f4f6;
+  --md-accent-bg-color--light: rgba(242, 244, 246, 0.7);
+}
+
+[data-md-color-scheme="default"] {
+  --md-typeset-a-color: #2a6fe6;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-default-bg-color: #0f1113;
+  --md-default-bg-color--light: #15181b;
+  --md-default-bg-color--lighter: #1a1e22;
+  --md-default-bg-color--lightest: #2a2e33;
+  --md-code-bg-color: #15181b;
+  --md-typeset-a-color: #4c8dff;
+  --md-footer-bg-color: #15181b;
+  --md-footer-bg-color--dark: #0f1113;
+}
+
+.ss-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+}
+
+.ss-footer__brand {
+  color: var(--md-footer-fg-color);
+  font-weight: 500;
+  margin-right: 6px;
+}
+
+.md-typeset .ss-yes,
+.md-typeset .ss-no {
+  font-size: 1.15em;
+}
+
+.md-typeset .ss-yes {
+  color: #1a7f37;
+  font-weight: 700;
+}
+
+[data-md-color-scheme="slate"] .md-typeset .ss-yes {
+  color: #3fb950;
+}
+
+.md-typeset .ss-no {
+  color: var(--md-default-fg-color--lighter);
+}

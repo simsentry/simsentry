@@ -1,0 +1,31 @@
+# Intent: The robot drives one straight VNA aisle and makes a single turn at the transfer aisle.
+#   This baseline seed is the pack's smoke test.
+# Family: goal_and_pose
+# Derived from:
+#   - NIST F45.02 defined-area course (straight corridor plus a single turn)
+#   - EKX wire-guided 1.7 m VNA aisle class
+# Passability: the route's free width is 1.7 m in the aisle and 4.0 m in the transfer aisle (robots
+#   up to 0.7 m wide).
+id: wh_nav_bas_001
+pack: warehouse_nav_v1
+seed: 100000001
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.7
+  shelf_height_m: 5.0
+  num_aisles: 6
+  surface: dry_concrete
+
+actors:
+  robot:
+    start: {x: -9.4, y: 10.5, yaw: 0.0}
+    goal:  {x: 4.7, y: 6.3, yaw: -1.5708}
+
+constraints:
+  max_runtime_s: 240
+
+gates:
+  goal_reached: true
+
+tags: [basic, goal_and_pose, smoke]

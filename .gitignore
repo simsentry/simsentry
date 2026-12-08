@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+
+# Testing / coverage
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+
+# ROS 2 / colcon
+/install/
+/log/
+
+# Docker volumes
+.docker-volumes/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# SimSentry
+*.bag
+*.rosbag
+output/
+/reports/
+/site/
+/planning/
+
+# Local dev overrides (Pro mounts, secrets, etc.)
+docker-compose.override.yml
+.env
+.env.*

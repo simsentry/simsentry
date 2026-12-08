@@ -1,0 +1,34 @@
+# Intent: The run checks the robot's maximum speed over a long transfer-aisle drive, in a warehouse
+#   of 1.8 m aisles, the widest of the VNA class.
+# Family: speed_governance
+# Derived from:
+#   - ISO 3691-4 speed-governance concepts, including the restricted-zone threshold behind the
+#     1.2 m/s ceiling
+#   That ceiling is the pack's site-policy default, which a site replaces through
+#   site.speed_limit_mps.
+# Passability: the route's free width is 1.8 m in the aisles and 4.0 m in the transfer aisles
+#   (robots up to 0.7 m wide).
+id: wh_nav_bas_003
+pack: warehouse_nav_v1
+seed: 374921568
+
+layout:
+  archetype: tight_aisle
+  aisle_width_m: 1.8
+  shelf_height_m: 5.0
+  num_aisles: 8
+  surface: dry_concrete
+
+actors:
+  robot:
+    start: {x: -4.7, y: -10.75, yaw: 1.5708}
+    goal:  {x: 4.7, y: 10.75, yaw: 0.0}
+
+constraints:
+  max_runtime_s: 300
+
+gates:
+  goal_reached: true
+  max_speed_mps: {max: 1.2}
+
+tags: [basic, speed_governance, cross_aisle]
