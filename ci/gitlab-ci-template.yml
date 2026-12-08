@@ -59,7 +59,7 @@
 # https://simsentry.io/docs/versions/#move-to-a-new-release
 variables:
   SIMSENTRY_VERSION: "0.1.0"
-  SIMSENTRY_IMAGE:   "ghcr.io/simsentry/simsentry:0.1.0"
+  SIMSENTRY_IMAGE:   "ghcr.io/simsentry/simsentry@sha256:bfcb4bab32439bde5ed837c9e8faa9977c8655abd6dd344dd72d44cad0aa8acd"
   SCENARIO_PATH:     "./scenarios/seeds"                          # Seed YAML dir, or "starter" for the bundled 18-seed pack
   REPORT_DIR:        "./simsentry-output"                         # Output directory for reports
   TAGS:              ""                                           # Tag filter (empty = run all)

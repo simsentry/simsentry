@@ -5,7 +5,7 @@ All notable changes to SimSentry are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-08
 
 Initial release. The CI templates name this release in two values
 ([Versions and upgrades](docs/versions.md)):
@@ -13,7 +13,11 @@ Initial release. The CI templates name this release in two values
 | Value | 0.1.0 |
 |---|---|
 | `SIMSENTRY_VERSION` | `0.1.0` |
-| `SIMSENTRY_IMAGE` | `ghcr.io/simsentry/simsentry@sha256:<digest>` |
+| `SIMSENTRY_IMAGE` | `ghcr.io/simsentry/simsentry@sha256:bfcb4bab32439bde5ed837c9e8faa9977c8655abd6dd344dd72d44cad0aa8acd` |
+
+A run in this image records the image build
+`612de6dfaa715e4d35c4339b9fe30e3a07b0737f-48034676533.1` as `image_build` in
+each replay bundle's `metadata.json`.
 
 ### Added
 

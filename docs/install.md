@@ -159,7 +159,7 @@ the versions the image pins:
 
 ```bash
 SIMSENTRY_VERSION=0.1.0
-SIMSENTRY_IMAGE=ghcr.io/simsentry/simsentry@sha256:<digest>   # the image your pipeline runs
+SIMSENTRY_IMAGE=ghcr.io/simsentry/simsentry@sha256:bfcb4bab32439bde5ed837c9e8faa9977c8655abd6dd344dd72d44cad0aa8acd   # the image your pipeline runs
 docker run --rm -v "$PWD/wheelhouse:/wheelhouse" "$SIMSENTRY_IMAGE" \
   /opt/simsentry/venv/bin/pip download -c /opt/simsentry/constraints.txt \
   "simsentry==$SIMSENTRY_VERSION" "simsentry-pro==$SIMSENTRY_VERSION" \

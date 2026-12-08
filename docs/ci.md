@@ -40,7 +40,7 @@ measured for a suite.
     ```yaml
     env:
       SIMSENTRY_VERSION: "0.1.0"
-      SIMSENTRY_IMAGE:   ghcr.io/simsentry/simsentry@sha256:<digest>
+      SIMSENTRY_IMAGE:   ghcr.io/simsentry/simsentry@sha256:bfcb4bab32439bde5ed837c9e8faa9977c8655abd6dd344dd72d44cad0aa8acd
       SCENARIO_PATH:     ./scenarios/seeds
       REPORT_DIR:        ./simsentry-output
       TAGS:              ""
@@ -106,7 +106,7 @@ verdict and no run summary comment is posted.
     ```yaml
     variables:
       SIMSENTRY_VERSION: "0.1.0"
-      SIMSENTRY_IMAGE:   "ghcr.io/simsentry/simsentry@sha256:<digest>"
+      SIMSENTRY_IMAGE:   "ghcr.io/simsentry/simsentry@sha256:bfcb4bab32439bde5ed837c9e8faa9977c8655abd6dd344dd72d44cad0aa8acd"
       SCENARIO_PATH:     "./scenarios/seeds"
       REPORT_DIR:        "./simsentry-output"
       TAGS:              ""
@@ -162,7 +162,7 @@ pipeline {
                       -e SCENARIO_PATH=/workspace/scenarios/seeds \
                       -e REPORT_DIR=/workspace/simsentry-output \
                       -e SIMSENTRY_VERSION=0.1.0 \
-                      ghcr.io/simsentry/simsentry@sha256:<digest> \
+                      ghcr.io/simsentry/simsentry@sha256:bfcb4bab32439bde5ed837c9e8faa9977c8655abd6dd344dd72d44cad0aa8acd \
                       bash /workspace/ci/run-ci.sh
                 '''
             }
@@ -204,7 +204,7 @@ ROS 2, Gazebo, Nav2 and the TurtleBot3. Your job does three things:
 docker run --rm --shm-size=512m \
   -v "$PWD":/workspace \
   -e SCENARIO_PATH=starter \
-  ghcr.io/simsentry/simsentry@sha256:<digest> \
+  ghcr.io/simsentry/simsentry@sha256:bfcb4bab32439bde5ed837c9e8faa9977c8655abd6dd344dd72d44cad0aa8acd \
   bash /workspace/ci/run-ci.sh
 ```
 
